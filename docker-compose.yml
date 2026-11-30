@@ -1,0 +1,22 @@
+# Diagnara Lite Postgres. Non-standard port so it does not clash with other services.
+name: diagnara-lite
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: diagnara-lite-postgres
+    environment:
+      POSTGRES_USER: lite
+      POSTGRES_PASSWORD: lite
+      POSTGRES_DB: diagnara_lite
+    ports:
+      - "127.0.0.1:${LITE_PG_PORT:-55437}:5432"
+    volumes:
+      - diagnara-lite-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lite -d diagnara_lite"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+volumes:
+  diagnara-lite-pgdata:

@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+/* Light theme with the diagnara.com palette (ADR 0010). */
+@theme {
+  --color-paper: #f8fafc;
+  --color-surface: #f4f6f9;
+  --color-surface-2: #eef0f4;
+  --color-card: #fcfdfe;
+  --color-line: #dfe2e7;
+  --color-line-2: #d0d3d9;
+  --color-ink: #121721;
+  --color-ink-soft: #414650;
+  --color-muted: #6c717b;
+  --color-faint: #9599a1;
+  --color-accent: #8143ec;
+  --color-accent-600: #762cdd;
+  --color-accent-700: #691aca;
+  --color-accent-bright: #9868ff;
+  --color-accent-soft: #f0ecff;
+  --color-accent-line: #dbd4fa;
+  --color-ok: #15ad6e;
+  --color-warn: #de9d16;
+  --color-crit: #e24947;
+  --shadow-card: 0 1px 2px #11161f0f, 0 1px 3px #11161f0a;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Hanken Grotesk", "Inter", "Segoe UI", sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--color-accent-line); }
