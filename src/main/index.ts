@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { app, BrowserWindow, nativeImage, powerMonitor, shell } from 'electron'
 import { Bootstrap } from './app/bootstrap'
+import { appLayout, prepareWorkspace } from './app/layout'
 import { paths } from './config'
 import { IPC } from '@shared/ipc'
 import type { SignatureSummary } from '@shared/signals'
@@ -15,16 +16,27 @@ import { SafeSecretStore } from './platform/safe-secret-store'
 import { PreferencesStore } from './preferences/store'
 import type { RunEngine } from './runs/engine'
 
+// One data folder for every way Lite runs (from source or installed, on any OS), whatever name the installer gives the app.
+app.setPath('userData', join(app.getPath('appData'), 'diagnara-lite'))
+
+const layout = appLayout({
+  packaged: app.isPackaged,
+  appPath: app.getAppPath(),
+  resourcesPath: process.resourcesPath,
+  userDataDir: app.getPath('userData'),
+  env: process.env
+})
+
 let mainWindow: BrowserWindow | undefined
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    icon: paths(app.getAppPath()).icon,
+    icon: paths(layout).icon,
     width: 1320,
     height: 860,
     minWidth: 960,
     minHeight: 600,
-    title: 'Diagnara-Lite',
+    title: 'Diagnara Lite',
     backgroundColor: '#f8fafc',
     show: false,
     webPreferences: {
@@ -45,12 +57,12 @@ function createWindow(): BrowserWindow {
 }
 
 void app.whenReady().then(() => {
-  const appRoot = app.getAppPath()
-  // Lite runs unpackaged, so without this the dock shows the default Electron icon.
-  app.dock?.setIcon(nativeImage.createFromPath(paths(appRoot).icon))
+  prepareWorkspace(layout)
+  // From source the bundle is Electron's, so without this the dock shows the default Electron icon.
+  app.dock?.setIcon(nativeImage.createFromPath(paths(layout).icon))
   // Read before Bootstrap, which takes the AI provider from it (story 003).
   const preferences = new PreferencesStore(process.env.LITE_PREFERENCES_FILE ?? join(app.getPath('userData'), 'preferences.json'))
-  const bootstrap = new Bootstrap(appRoot, app.getPath('userData'), {
+  const bootstrap = new Bootstrap(layout, app.getPath('userData'), {
     // Smoke tests use a throwaway file, so test keys never land next to the engineer's real ones.
     secrets: new SafeSecretStore(process.env.LITE_SECRETS_FILE ?? join(app.getPath('userData'), 'secrets.json')),
     openBrowser: (url) => void shell.openExternal(url),
@@ -59,7 +71,7 @@ void app.whenReady().then(() => {
   })
   powerMonitor.on('resume', () => bootstrap.pipelines?.notifyWake())
   bootstrap.on('log', (line: string) => console.log('[bootstrap]', line))
-  registerIpc(bootstrap, appRoot, () => mainWindow?.webContents)
+  registerIpc(bootstrap, layout, () => mainWindow?.webContents)
   registerPreferencesIpc(preferences)
   // Every pipeline plays a sound for errors Lite has never seen, unless it is turned off in Settings.
   const errorSound = new ErrorSoundAlert({

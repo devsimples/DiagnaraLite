@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Desktop app that watches for incidents, has Claude Code investigate each one once, and proposes fixes to cut MTTR.",
+  "author": "The Diagnara Lite Authors",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -17,6 +18,10 @@
     "dev": "node scripts/electron-app.mjs dev",
     "build": "electron-vite build",
     "start": "node scripts/electron-app.mjs preview",
+    "dist": "electron-vite build && electron-builder",
+    "dist:mac": "electron-vite build && electron-builder --mac",
+    "dist:win": "electron-vite build && electron-builder --win",
+    "dist:linux": "electron-vite build && electron-builder --linux",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -35,7 +40,8 @@
     "smoke:log-sources": "electron-vite build && node scripts/smoke-log-sources.mjs",
     "smoke:pipeline-chat": "electron-vite build && node scripts/smoke-pipeline-chat.mjs",
     "smoke:ai-provider": "electron-vite build && node scripts/smoke-ai-provider.mjs",
-    "smoke:review": "electron-vite build && node scripts/smoke-review.mjs"
+    "smoke:review": "electron-vite build && node scripts/smoke-review.mjs",
+    "smoke:packaged": "node scripts/smoke-packaged.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -67,6 +73,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "drizzle-kit": "^0.31.11",
     "electron": "^45.3.4",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "fast-check": "^4.10.2",
     "playwright-core": "^1.65.1",

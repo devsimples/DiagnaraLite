@@ -3,7 +3,7 @@
 A local tool for continuous investigation. It runs on the engineer's machine and uses the installed Claude Code and a local Postgres in Docker.
 It works as a harness around Claude Code: it schedules procedural jobs, deduplicates errors and opens Claude sessions to investigate what is new.
 
-This file is read by the sessions Lite opens with `cwd` at the app root, like the general chat.
+This file is read by the sessions Lite opens in its workspace folder, like the general chat. From source the workspace is the repository; the installed app copies this file to its workspace on every start, so edit `CONTEXT.md` instead.
 
 ## What you can do here
 
@@ -36,7 +36,7 @@ When the engineer asks for a pipeline ("create a Datadog pipeline for orders-ser
 6. Run `pipeline_dry_run` with the `id`. It reads the window from the source, groups like the poll does, stores nothing and opens no investigation. If many messages come without a stack or without `errorKind`, adjust `dedup.fields` and update.
 7. Tell the engineer, in one or two sentences, what the pipeline does and what the test found. The review card shows up in the chat right below your call, with the test and the Activate button: that is where they activate it. Do not send the engineer to the Pipelines screen.
 
-If the `pipeline_*` tools are not available, use the old path: write the YAML to a temporary file and save it with `npx tsx scripts/pipeline-draft.mts <file.yaml>` (`--check` only validates).
+If the `pipeline_*` tools are not available and Lite runs from source, use the old path: write the YAML to a temporary file and save it with `npx tsx scripts/pipeline-draft.mts <file.yaml>` (`--check` only validates). The installed app has no `scripts/` folder; there, ask the engineer to check the Local MCP server row in Settings.
 
 Never activate the pipeline and never write to the database directly. Activation is always the engineer's click on the card. `pipeline_dry_run` is the dedup rehearsal: do not build your own Datadog queries for that. Its result enters this conversation and spends chat tokens, so run it once per pipeline version, not in a loop.
 If the request does not mention investigating, create the pipeline without the `investigation` block: it only watches and shows errors on the board, without spending plan quota.

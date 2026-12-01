@@ -17,7 +17,7 @@ import { contextFileSpecs, readContextFile, saveContextFile, validateContextFile
 import type { RunEngine, RunEventMessage } from '../runs/engine'
 import type { Reviewer } from '../reviews/reviewer'
 
-export function registerIpc(bootstrap: Bootstrap, appRoot: string, getTarget: () => WebContents | undefined): void {
+export function registerIpc(bootstrap: Bootstrap, layout: { resourcesDir: string; workspaceDir: string }, getTarget: () => WebContents | undefined): void {
   const engine = (): RunEngine => {
     if (!bootstrap.engine) throw new Error('the environment is not ready yet, see Settings')
     return bootstrap.engine
@@ -57,7 +57,7 @@ export function registerIpc(bootstrap: Bootstrap, appRoot: string, getTarget: ()
     if (!bootstrap.investigator) throw new Error('the environment is not ready yet, see Settings')
     return bootstrap.investigator.allowAndResume(id, tool)
   })
-  const contextFiles = contextFileSpecs(paths(appRoot), homedir())
+  const contextFiles = contextFileSpecs(paths(layout), homedir())
   const contextFile = (id: ContextFileId) => {
     const spec = contextFiles[id]
     if (!spec) throw new Error(`unknown context file: ${String(id)}`)

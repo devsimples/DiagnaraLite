@@ -1,0 +1,52 @@
+# Packaging for macOS, Windows and Linux. Build on the system you want to run: `npm run dist`.
+# Builds are not signed with a developer certificate. See "Build the app" in README.md.
+appId: com.diagnara.lite
+productName: Diagnara Lite
+copyright: Copyright 2026 The Diagnara Lite Authors
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+# Read at runtime by Docker, Claude Code and the app, so they live outside app.asar (see src/main/app/layout.ts).
+extraResources:
+  - from: .
+    to: lite
+    filter:
+      - CLAUDE.md
+      - CONTEXT.example.md
+      - catalog.example.yaml
+      - docker-compose.yml
+      - prompts/**
+      - drizzle/**
+      - resources/icon.png
+# pg and the other dependencies are plain JavaScript: nothing to rebuild for Electron.
+npmRebuild: false
+mac:
+  category: public.app-category.developer-tools
+  icon: resources/icon.png
+  target:
+    - dmg
+    - zip
+  # Ad-hoc signature: Apple Silicon refuses to run unsigned apps. Not notarized.
+  identity: '-'
+  hardenedRuntime: false
+  gatekeeperAssess: false
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+win:
+  icon: resources/icon.png
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
+linux:
+  icon: resources/icon.png
+  category: Development
+  target:
+    - AppImage
+  artifactName: ${productName}-${version}-${arch}.${ext}
+publish: null

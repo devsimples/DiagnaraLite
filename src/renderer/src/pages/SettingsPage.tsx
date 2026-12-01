@@ -409,7 +409,7 @@ function SystemSection({ status, onOpenSources }: { status: SystemStatus; onOpen
           </tbody>
         </table>
       </div>
-      <div className="font-mono text-[11px] text-faint">app folder: {status.appRoot}</div>
+      <div className="font-mono text-[11px] text-faint">workspace folder: {status.appRoot}</div>
     </div>
   )
 }

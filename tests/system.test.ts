@@ -27,3 +27,11 @@ describe('isVersionAtLeast', () => {
     expect(isVersionAtLeast('2.1.259', '2.1.259')).toBe(true)
   })
 })
+
+describe('loginShellEnv', () => {
+  it('keeps the inherited environment on Windows, where there is no login shell to ask', async () => {
+    const { loginShellEnv } = await import('../src/main/system/detect')
+    const env = await loginShellEnv({ platform: 'win32', env: { Path: 'C:\\bin', FOO: '1' } })
+    expect(env).toEqual({ Path: 'C:\\bin', FOO: '1' })
+  })
+})

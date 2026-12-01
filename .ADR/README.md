@@ -7,7 +7,7 @@ Keep the list short: one ADR per decision area. Small revisions update the ADR a
 
 | ADR | Decision |
 | --- | --- |
-| [0001](0001-local-desktop-app.md) | A local desktop app: Electron, TypeScript and Postgres in Docker |
+| [0001](0001-local-desktop-app.md) | A local desktop app: Electron, TypeScript and Postgres in Docker, built by each user for macOS, Windows or Linux |
 | [0002](0002-claude-code-through-the-headless-cli.md) | Claude Code through the headless CLI, isolated from the user's configuration |
 | [0003](0003-log-sources-polled-without-ai.md) | Log sources are polled through the provider API, never through the model |
 | [0004](0004-dedup-by-fingerprint-and-baseline.md) | Deduplication by procedural fingerprint and baseline |

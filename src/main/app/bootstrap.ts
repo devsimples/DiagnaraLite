@@ -77,14 +77,19 @@ export class Bootstrap extends EventEmitter {
   /** Last tool listing, kept until the engineer asks again. */
   private mcpToolsListing?: Promise<McpToolsListing>
 
+  /** Folder where the general chat and the Claude Code probes run, with CLAUDE.md, CONTEXT.md and catalog.yaml. */
+  private readonly appRoot: string
+
   constructor(
-    private readonly appRoot: string,
+    /** Bundled files and the engineer's workspace (see `appLayout`). */
+    private readonly layout: { resourcesDir: string; workspaceDir: string },
     /** Writable folder for per-run files such as MCP configs. */
     private readonly dataDir: string,
     /** Things only the Electron edge can provide. */
     private readonly platform: { secrets: SecretStore; openBrowser: (url: string) => void; homeDir: string; preferences: PreferencesAccess }
   ) {
     super()
+    this.appRoot = layout.workspaceDir
     const provider = platform.preferences.get().ai.provider
     this.status = {
       docker: { state: 'pending', detail: 'checking' },
@@ -99,7 +104,7 @@ export class Bootstrap extends EventEmitter {
       mcpAvailable: {},
       mcpAlerts: [],
       ports: { ...PORTS },
-      appRoot,
+      appRoot: this.appRoot,
       ready: false
     }
   }
@@ -128,7 +133,7 @@ export class Bootstrap extends EventEmitter {
 
   /** Recomputes the Catalog check in Settings, for example after catalog.yaml is saved in the Company context page. */
   refreshCatalogStatus(): void {
-    const c = loadCatalog(paths(this.appRoot).catalog.file, this.platform.homeDir)
+    const c = loadCatalog(paths(this.layout).catalog.file, this.platform.homeDir)
     this.update({
       catalog: !c.ok
         ? { state: 'error', detail: c.errors.map((e) => `${e.path}: ${e.message}`).join('; ') }
@@ -352,7 +357,7 @@ export class Bootstrap extends EventEmitter {
   }
 
   private async run(): Promise<void> {
-    const p = paths(this.appRoot)
+    const p = paths(this.layout)
     this.refreshCatalogStatus()
     const env = await loginShellEnv()
     this.env = env
@@ -571,14 +576,14 @@ export class Bootstrap extends EventEmitter {
     const mcpFile = join(mcpDir, `${runId}.json`)
     writeFileSync(mcpFile, JSON.stringify(mcp.configFor(runId), null, 2))
 
-    const context = readContextFile(paths(this.appRoot).companyContext)
+    const context = readContextFile(paths(this.layout).companyContext)
     const promptDir = join(this.dataDir, 'prompts')
     mkdirSync(promptDir, { recursive: true })
     const promptFile = join(promptDir, `${runId}.md`)
     writeFileSync(
       promptFile,
       sessionPrompt({
-        rules: readFileSync(join(this.appRoot, 'prompts', 'lite-session.md'), 'utf8'),
+        rules: readFileSync(paths(this.layout).sessionRules, 'utf8'),
         ...(context.exists ? { companyContext: context.content } : {}),
         insideAppRoot: resolve(cwd) === resolve(this.appRoot)
       })
