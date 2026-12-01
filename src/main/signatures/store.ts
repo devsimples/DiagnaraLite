@@ -1,6 +1,8 @@
 import { and, desc, eq, getTableColumns, gte, inArray, lt, sql } from 'drizzle-orm'
+import type { CheckedFinding, FindingRecheck } from '@shared/reviews'
 import type { LogEvent, SignatureStatus, SignatureSummary } from '@shared/signals'
 import type { Verdict } from '@shared/verdict'
+import type { OpenFinding } from '../reviews/precheck'
 import type { Orm } from '../db/client'
 import { signatureHits, signatures } from '../db/schema'
 import { wordSearch } from '../db/text-search'
@@ -44,6 +46,7 @@ const columnsWithRun = { ...getTableColumns(signatures), latestRunId }
 function toSummary(row: Row, recentHits: number[] = []): SignatureSummary {
   return {
     id: row.id,
+    kind: row.kind,
     fingerprint: row.fingerprint,
     service: row.service,
     env: row.env,
@@ -59,6 +62,59 @@ function toSummary(row: Row, recentHits: number[] = []): SignatureSummary {
     recentHits,
     verdict: (row.verdict as Verdict | null) ?? null,
     latestRunId: row.latestRunId ?? null
+  }
+}
+
+export interface FindingUpsert {
+  signature: SignatureSummary
+  created: boolean
+  /** A resolved or quiet finding the review reported again. */
+  regression: boolean
+}
+
+const FINDING_SEVERITY: Record<CheckedFinding['severity'], Verdict['severity']> = { blocker: 'critical', should_fix: 'high', minor: 'low' }
+/** Statuses a review may move. Anything else was set by the engineer or by an investigation and stays. */
+const REVIEW_MAY_CHANGE: SignatureStatus[] = ['new', 'suspected', 'triaged', 'regression', 'ticketed']
+const REOPENS: SignatureStatus[] = ['resolved', 'quiet']
+/** Closed by the engineer as not worth checking again. */
+const DISMISSED: SignatureStatus[] = ['ignored', 'not_a_bug', 'duplicate']
+
+export const findingFingerprint = (pipelineName: string, findingId: string) => `finding:${pipelineName}:${findingId}`
+
+/** Status of a finding's card after a review reported it (ADR 0011). */
+export function findingStatus(previous: SignatureStatus | undefined, f: CheckedFinding): SignatureStatus {
+  const claimed: SignatureStatus = f.status === 'proven' ? 'new' : 'suspected'
+  if (previous === undefined) return f.change === 'fixed' ? 'quiet' : claimed
+  if (f.change === 'fixed') return REVIEW_MAY_CHANGE.includes(previous) ? 'quiet' : previous
+  if (REOPENS.includes(previous)) return 'regression'
+  if (previous === 'new' || previous === 'suspected') return claimed
+  return previous
+}
+
+/** A finding in the verdict shape, so the board and the drawer show it like an investigated error. */
+function findingVerdict(f: CheckedFinding): Verdict {
+  const e = f.evidence
+  const where = e.mechanism ? `${e.mechanism.repo}/${e.mechanism.path}:${e.mechanism.line} at ${e.mechanism.sha}` : (e.divergence ?? '')
+  const reach = e.blastRadius
+    ? `${e.blastRadius.calls ?? '?'} calls, ${e.blastRadius.tenants ?? '?'} tenants in ${e.blastRadius.envs.join(', ') || 'no env'}${e.blastRadius.prodExposed ? ', production exposed' : ''}.`
+    : ''
+  const lacking = f.missing.length ? ` Missing evidence: ${f.missing.join(', ')}.` : ''
+  return {
+    verdict: 'bug',
+    duplicateOfSignatureId: null,
+    severity: FINDING_SEVERITY[f.severity],
+    title: f.title,
+    summary: [`${f.status === 'proven' ? 'Proven' : 'Suspected'} finding of a review.${lacking}`, e.notExpected ?? '', reach].filter(Boolean).join(' '),
+    rootCauseHypothesis: where,
+    confidence: f.status === 'proven' ? 0.9 : 0.5,
+    evidence: [
+      ...e.samples.map((s) => ({ kind: 'log' as const, description: `${s.ts} ${s.env}: ${s.message}`, link: s.link })),
+      ...(e.mechanism ? [{ kind: 'code' as const, description: where, link: null }] : []),
+      { kind: f.recheck.type === 'logs' ? ('query' as const) : ('metric' as const), description: f.recheck.query, link: null }
+    ],
+    suggestedFix: null,
+    ticketBodyMarkdown: f.ticket.draftMarkdown ?? '',
+    ticket: { action: 'none', key: f.ticket.key }
   }
 }
 
@@ -181,6 +237,80 @@ export class SignatureStore {
       .where(and(eq(signatures.id, id), eq(signatures.status, 'investigating')))
       .returning({ id: signatures.id })
     return rows.length > 0
+  }
+
+  /** Creates or updates the card of a review finding. Matched by pipeline and finding id across reviews. */
+  async upsertFinding(pipelineId: string, pipelineName: string, f: CheckedFinding, now: Date): Promise<FindingUpsert> {
+    const fingerprint = findingFingerprint(pipelineName, f.id)
+    const previous = (await this.statusesOf([fingerprint])).get(fingerprint)
+    const status = findingStatus(previous, f)
+    const times = f.evidence.samples.map((s) => Date.parse(s.ts)).filter((t) => Number.isFinite(t))
+    const firstSeen = new Date(Math.min(now.getTime(), ...times))
+    const lastSeen = new Date(times.length ? Math.max(...times) : now.getTime())
+    const count = f.evidence.blastRadius?.calls ?? Math.max(1, f.evidence.samples.length)
+    const fields = {
+      normalizedMessage: f.title,
+      env: f.envs.join(',') || null,
+      verdict: findingVerdict(f),
+      evidence: f.evidence,
+      recheck: f.recheck,
+      status
+    }
+    const [row] = await this.orm
+      .insert(signatures)
+      .values({
+        ...fields,
+        fingerprint,
+        kind: 'finding',
+        firstPipelineId: pipelineId,
+        service: null,
+        errorKind: null,
+        occurrences: count,
+        firstSeen,
+        lastSeen,
+        baseline: false,
+        fixVersion: f.evidence.build?.fixVersion ?? null
+      })
+      .onConflictDoUpdate({
+        target: signatures.fingerprint,
+        set: {
+          ...fields,
+          occurrences: sql`${signatures.occurrences} + ${count}`,
+          lastSeen: sql`greatest(${signatures.lastSeen}, ${lastSeen.toISOString()}::timestamptz)`,
+          fixVersion: sql`coalesce(${f.evidence.build?.fixVersion ?? null}, ${signatures.fixVersion})`,
+          ...(status === 'resolved' ? { resolvedAt: now } : {})
+        }
+      })
+      .returning()
+    if (!row) throw new Error(`could not save finding ${f.id}`)
+    return { signature: toSummary(row), created: previous === undefined, regression: previous !== undefined && REOPENS.includes(previous) && status === 'regression' }
+  }
+
+  /** Every finding card of a review pipeline, most recently seen first. */
+  async findingsOf(pipelineId: string): Promise<SignatureSummary[]> {
+    const rows = await this.orm
+      .select(columnsWithRun)
+      .from(signatures)
+      .where(and(eq(signatures.kind, 'finding'), eq(signatures.firstPipelineId, pipelineId)))
+      .orderBy(desc(signatures.lastSeen))
+    return rows.map((r) => toSummary(r))
+  }
+
+  /** Findings of a review pipeline the next pre-check checks again: open ones and those closed as fixed. */
+  async openFindings(pipelineId: string): Promise<OpenFinding[]> {
+    const rows = await this.orm
+      .select({ id: signatures.id, fingerprint: signatures.fingerprint, status: signatures.status, fixVersion: signatures.fixVersion, recheck: signatures.recheck })
+      .from(signatures)
+      .where(and(eq(signatures.kind, 'finding'), eq(signatures.firstPipelineId, pipelineId), sql`${signatures.recheck} is not null`))
+    return rows
+      .filter((r) => !DISMISSED.includes(r.status as SignatureStatus))
+      .map((r) => ({
+        signatureId: r.id,
+        findingId: r.fingerprint.split(':').slice(2).join(':'),
+        status: r.status as SignatureStatus,
+        fixVersion: r.fixVersion,
+        recheck: r.recheck as FindingRecheck
+      }))
   }
 
   /** Signatures left in `investigating` without an open run, for example after the app closed mid-run. Returns how many. */

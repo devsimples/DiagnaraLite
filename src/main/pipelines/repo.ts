@@ -2,7 +2,8 @@ import { desc, eq } from 'drizzle-orm'
 import type { PipelineStatus, PipelineSummary, TickSummary } from '@shared/pipelines'
 import type { Orm } from '../db/client'
 import { pipelines, ticks } from '../db/schema'
-import { parsePipelineYaml, type Pipeline } from './schema'
+import type { ReviewPipeline } from '../reviews/schema'
+import { parseAnyPipelineYaml, parsePipelineYaml, type Pipeline } from './schema'
 
 /** Where the poller left off, stored in `pipelines.source_cursor`. */
 export interface SourceCursor {
@@ -38,13 +39,13 @@ export class PipelineRepository {
   constructor(private readonly orm: Orm) {}
 
   async create(yaml: string): Promise<PipelineSummary> {
-    const parsed = this.mustParse(yaml)
+    const parsed = this.mustParseAny(yaml)
     const [row] = await this.orm.insert(pipelines).values({ name: parsed.name, yaml, status: 'draft' }).returning()
     return this.summary(row as Row)
   }
 
   async update(id: string, yaml: string): Promise<PipelineSummary> {
-    const parsed = this.mustParse(yaml)
+    const parsed = this.mustParseAny(yaml)
     const [row] = await this.orm.update(pipelines).set({ name: parsed.name, yaml, updatedAt: new Date() }).where(eq(pipelines.id, id)).returning()
     if (!row) throw new Error(`pipeline not found: ${id}`)
     return this.summary(row)
@@ -70,6 +71,24 @@ export class PipelineRepository {
       const parsed = parsePipelineYaml(r.yaml)
       return parsed.ok ? [{ id: r.id, pipeline: parsed.pipeline }] : []
     })
+  }
+
+  /** Active review pipelines with the time they were last activated or changed, which anchors their schedule. */
+  async listActiveReviews(): Promise<{ id: string; review: ReviewPipeline; activatedAt: Date }[]> {
+    const rows = await this.orm.select().from(pipelines).where(eq(pipelines.status, 'active'))
+    return rows.flatMap((r) => {
+      const parsed = parseAnyPipelineYaml(r.yaml)
+      return parsed.ok && parsed.kind === 'review' ? [{ id: r.id, review: parsed.review, activatedAt: r.updatedAt }] : []
+    })
+  }
+
+  async reviewDefinition(id: string): Promise<ReviewPipeline> {
+    const [row] = await this.orm.select({ yaml: pipelines.yaml }).from(pipelines).where(eq(pipelines.id, id))
+    if (!row) throw new Error(`pipeline not found: ${id}`)
+    const parsed = parseAnyPipelineYaml(row.yaml)
+    if (!parsed.ok) throw new PipelineValidationError(parsed.errors)
+    if (parsed.kind !== 'review') throw new Error('this pipeline watches logs; it has no review')
+    return parsed.review
   }
 
   async definition(id: string): Promise<Pipeline> {
@@ -108,6 +127,12 @@ export class PipelineRepository {
     return rows.map(toTick)
   }
 
+  private mustParseAny(yaml: string): { name: string } {
+    const parsed = parseAnyPipelineYaml(yaml)
+    if (!parsed.ok) throw new PipelineValidationError(parsed.errors)
+    return parsed.kind === 'review' ? parsed.review : parsed.pipeline
+  }
+
   private mustParse(yaml: string): Pipeline {
     const parsed = parsePipelineYaml(yaml)
     if (!parsed.ok) throw new PipelineValidationError(parsed.errors)
@@ -115,17 +140,21 @@ export class PipelineRepository {
   }
 
   private async summary(row: Row): Promise<PipelineSummary> {
-    const parsed = parsePipelineYaml(row.yaml)
+    const parsed = parseAnyPipelineYaml(row.yaml)
+    const log = parsed.ok && parsed.kind === 'log' ? parsed.pipeline : undefined
+    const review = parsed.ok && parsed.kind === 'review' ? parsed.review : undefined
     const [last] = await this.ticks(row.id, 1)
     return {
       id: row.id,
+      kind: review ? 'review' : 'log',
       name: row.name,
       status: row.status,
       yaml: row.yaml,
-      description: parsed.ok ? (parsed.pipeline.description ?? null) : null,
-      query: parsed.ok ? parsed.pipeline.source.query : null,
-      connection: parsed.ok ? parsed.pipeline.source.connection : null,
-      intervalMs: parsed.ok ? parsed.pipeline.source.intervalMs : null,
+      description: (log ?? review)?.description ?? null,
+      query: log?.source.query ?? null,
+      connection: (log ?? review)?.source.connection ?? null,
+      intervalMs: log?.source.intervalMs ?? null,
+      schedule: review?.schedule ?? null,
       lastTick: last ?? null,
       nextRunAt: null,
       updatedAt: row.updatedAt.toISOString()

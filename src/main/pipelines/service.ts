@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { Catalog } from '@shared/catalog'
 import type { LogSourceView } from '@shared/log-sources'
 import type { DryRunResult, PipelineReview, PipelineSummary, PipelineValidation, TickSummary } from '@shared/pipelines'
+import type { PrecheckSnapshot } from '@shared/reviews'
 import type { LogSourceState } from '@shared/log-sources'
 import type { McpServerEntry, AccessProfile } from '@shared/catalog'
 import { z } from 'zod'
@@ -16,7 +17,9 @@ import { LogSourceRegistry, type LogSourceRegistryOptions } from '../sources/reg
 import { Poller, type TickResult } from './poller'
 import { PipelineRepository } from './repo'
 import { Scheduler } from './scheduler'
-import { parsePipelineYaml, pipelineYamlSchema } from './schema'
+import { parseAnyPipelineYaml, pipelineYamlSchema } from './schema'
+import { reviewYamlSchema } from '../reviews/schema'
+import { checkReviewSource, describeReview } from '../reviews/describe'
 import { describePipeline } from './describe'
 import { checkPipelineSource } from './source-check'
 
@@ -59,6 +62,46 @@ limits:
   max_new_signatures_per_tick: 5
 `
 
+/** The commented example of a review pipeline (ADR 0011). Keep in step with the one in CLAUDE.md. */
+export const REVIEW_EXAMPLE = `version: 1
+kind: review
+name: checkout-weekly             # lowercase letters, numbers and dashes
+description: Weekly release-readiness review of checkout
+workspace: checkout               # optional: app of catalog.yaml, the folder the review works in
+schedule: "0 8 * * MON"           # five-field cron in the machine's time zone
+window:
+  initial: 7d                     # first review
+  max: 14d                        # cap when reviews were missed
+source:
+  connection: datadog-us1         # a Datadog log source with keys; the pre-check reads its API, never Claude
+  dashboard: abc-def-ghi          # dashboard id; its metric widgets are compared with the window before
+  envs: [prod, stage]             # values of the env template variable, compared one by one
+precheck:
+  mode: changes_only              # or always_review
+  thresholds:
+    relative: 0.5                 # a series must move 50%...
+    absolute: 10                  # ...and at least 10 units
+review:
+  prompt: |
+    Weekly release-readiness review of checkout. Report only.
+  model: opus
+  effort: high
+  subagents: false                # true lets the session use Claude Code subagents
+  max_budget_usd: 10              # required
+access:
+  repos: [checkout]
+  mcp: [datadog]
+limits:
+  max_findings_per_run: 30
+`
+
+/** What the service needs from the reviewer, which bootstrap creates once Claude is ready. */
+export interface ReviewRunner {
+  runNow(pipelineId: string): Promise<string>
+  dryRun(pipelineId: string): Promise<PrecheckSnapshot>
+  nextRunAt(schedule: string): string | null
+}
+
 export interface PipelineServiceOptions {
   orm: Orm
   secrets: SecretStore
@@ -89,6 +132,7 @@ export class PipelineService extends EventEmitter {
   private readonly mcpClients = new Map<string, DatadogMcpClient>()
   /** Last dry run per pipeline, kept in memory for the review card. */
   private readonly lastDryRuns = new Map<string, DryRunResult>()
+  private reviews?: ReviewRunner
 
   constructor(private readonly opts: PipelineServiceOptions) {
     super()
@@ -124,19 +168,46 @@ export class PipelineService extends EventEmitter {
     this.scheduler.notifyWake()
   }
 
+  /** Connects the reviewer once the engine exists. Review pipelines run through it. */
+  attachReviews(reviews: ReviewRunner): void {
+    this.reviews = reviews
+  }
+
   async list(): Promise<PipelineSummary[]> {
     const list = await this.repo.list()
-    return list.map((p) => ({ ...p, nextRunAt: p.status === 'active' && p.intervalMs ? this.scheduler.nextRunAt(p.id, p.intervalMs) : null }))
+    return list.map((p) => ({ ...p, nextRunAt: this.nextRunOf(p) }))
+  }
+
+  private nextRunOf(p: PipelineSummary): string | null {
+    if (p.status !== 'active') return null
+    if (p.kind === 'review') return p.schedule ? (this.reviews?.nextRunAt(p.schedule) ?? null) : null
+    return p.intervalMs ? this.scheduler.nextRunAt(p.id, p.intervalMs) : null
   }
 
   /** YAML errors, then the source checked against the catalog: the log source exists and the query fits it. */
   validate(yaml: string): PipelineValidation {
-    const r = parsePipelineYaml(yaml)
+    const r = parseAnyPipelineYaml(yaml)
     if (!r.ok) return { ok: false, errors: r.errors }
     const c = this.catalog()
     if (!c.catalog) return { ok: true, errors: [] }
-    const errors = checkPipelineSource(r.pipeline, c.catalog)
+    const errors = r.kind === 'review' ? checkReviewSource(r.review, c.catalog) : checkPipelineSource(r.pipeline, c.catalog)
     return { ok: errors.length === 0, errors }
+  }
+
+  async kindOf(id: string): Promise<'log' | 'review'> {
+    const p = await this.repo.get(id)
+    if (!p) throw new Error(`pipeline not found: ${id}`)
+    return p.kind
+  }
+
+  /** The pre-check of a review pipeline's next review, storing nothing and without Claude. */
+  async reviewDryRun(id: string): Promise<PrecheckSnapshot> {
+    return this.mustReviews().dryRun(id)
+  }
+
+  private mustReviews(): ReviewRunner {
+    if (!this.reviews) throw new Error('reviews are not ready yet: they start once the AI provider and the database are up, see Settings')
+    return this.reviews
   }
 
   async create(yaml: string): Promise<PipelineSummary> {
@@ -159,6 +230,14 @@ export class PipelineService extends EventEmitter {
   async activate(id: string): Promise<void> {
     const c = this.catalog()
     if (c.errors.length) throw new Error(`catalog.yaml: ${c.errors.map((e) => `${e.path}: ${e.message}`).join('; ')}`)
+    if ((await this.kindOf(id)) === 'review') {
+      // A review waits for its schedule or Run now; activating it spends nothing.
+      const problems = checkReviewSource(await this.repo.reviewDefinition(id), c.catalog ?? emptyCatalog())
+      if (problems.length) throw new Error(problems.map((e) => `${e.path}: ${e.message}`).join('; '))
+      await this.repo.setStatus(id, 'active')
+      this.emit('pipelines-changed')
+      return
+    }
     const errors = checkPipelineSource(await this.repo.definition(id), c.catalog ?? emptyCatalog())
     if (errors.length) throw new Error(errors.map((e) => `${e.path}: ${e.message}`).join('; '))
     try {
@@ -176,7 +255,8 @@ export class PipelineService extends EventEmitter {
   }
 
   async runNow(id: string): Promise<void> {
-    await this.scheduler.runNow(id)
+    if ((await this.kindOf(id)) === 'review') await this.mustReviews().runNow(id)
+    else await this.scheduler.runNow(id)
     this.emit('pipelines-changed')
   }
 
@@ -230,11 +310,13 @@ export class PipelineService extends EventEmitter {
   async review(id: string): Promise<PipelineReview> {
     const pipeline = await this.repo.get(id)
     if (!pipeline) throw new Error(`pipeline not found: ${id}`)
-    const parsed = parsePipelineYaml(pipeline.yaml)
+    const parsed = parseAnyPipelineYaml(pipeline.yaml)
     const c = this.catalog()
-    const description = parsed.ok
-      ? describePipeline(parsed.pipeline, c.catalog ?? emptyCatalog())
-      : { lines: [], problems: parsed.errors.map((e) => `${e.path}: ${e.message}`) }
+    const description = !parsed.ok
+      ? { lines: [], problems: parsed.errors.map((e) => `${e.path}: ${e.message}`) }
+      : parsed.kind === 'review'
+        ? describeReview(parsed.review, c.catalog ?? emptyCatalog(), this.reviews?.nextRunAt(parsed.review.schedule) ?? null)
+        : describePipeline(parsed.pipeline, c.catalog ?? emptyCatalog())
     if (c.errors.length) description.problems.push(`catalog.yaml: ${c.errors.map((e) => `${e.path}: ${e.message}`).join('; ')}`)
     return { pipeline, ...description, dryRun: this.lastDryRuns.get(id) ?? null }
   }
@@ -261,9 +343,14 @@ export class PipelineService extends EventEmitter {
     }
   }
 
-  /** The YAML format for the chat: a JSON Schema of what the engineer writes, and a commented example. */
-  chatSchema(): { jsonSchema: unknown; example: string } {
-    return { jsonSchema: z.toJSONSchema(pipelineYamlSchema, { io: 'input', unrepresentable: 'any' }), example: PIPELINE_EXAMPLE }
+  /** The YAML formats for the chat: JSON Schemas of what the engineer writes, and commented examples. */
+  chatSchema(): { jsonSchema: unknown; example: string; reviewJsonSchema: unknown; reviewExample: string } {
+    return {
+      jsonSchema: z.toJSONSchema(pipelineYamlSchema, { io: 'input', unrepresentable: 'any' }),
+      example: PIPELINE_EXAMPLE,
+      reviewJsonSchema: z.toJSONSchema(reviewYamlSchema, { io: 'input', unrepresentable: 'any' }),
+      reviewExample: REVIEW_EXAMPLE
+    }
   }
 
   async isActive(id: string): Promise<boolean> {

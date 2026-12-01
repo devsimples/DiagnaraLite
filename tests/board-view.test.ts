@@ -5,6 +5,7 @@ import { applyBoardView, boardFilterOptions, DEFAULT_BOARD_VIEW, type BoardView 
 function sig(id: string, over: Partial<SignatureSummary> = {}): SignatureSummary {
   return {
     id,
+    kind: 'log',
     fingerprint: id,
     service: 'orders-api',
     env: 'prod',

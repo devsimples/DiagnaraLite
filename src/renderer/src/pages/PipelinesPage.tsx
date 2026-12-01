@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
 import type { PipelineStatus, PipelineSummary, PipelineValidation, TickSummary } from '@shared/pipelines'
+import type { ReviewSummary } from '@shared/reviews'
 import { relativeTime } from '../components/format'
 import { CodeEditor } from '../components/editor/CodeEditor'
 import { problemMarkers } from '../components/editor/yaml-ranges'
@@ -90,7 +91,14 @@ export function PipelinesPage({ ready, logSources, onOpenSources }: { ready: boo
               </div>
               {p.connection && <SourceLine connection={p.connection} source={logSources.find((s) => s.name === p.connection)} />}
               {p.query && <div className="mt-1 truncate font-mono text-[11px] text-muted">{p.query}</div>}
-              <TickLine tick={p.lastTick} nextRunAt={p.nextRunAt} />
+              {p.kind === 'review' ? (
+                <div className="mt-1 text-[11px] text-faint">
+                  review · <span className="font-mono">{p.schedule}</span>
+                  {p.nextRunAt ? ` · next ${relativeTime(p.nextRunAt)}` : ''}
+                </div>
+              ) : (
+                <TickLine tick={p.lastTick} nextRunAt={p.nextRunAt} />
+              )}
             </button>
           ))}
           {pipelines.length === 0 && <div className="p-4 text-sm text-muted">No pipelines yet.</div>}
@@ -142,6 +150,7 @@ function PipelineEditor(props: { pipeline?: PipelineSummary; initialYaml: string
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ticks, setTicks] = useState<TickSummary[]>([])
+  const [reviews, setReviews] = useState<ReviewSummary[]>([])
   const dirty = yaml !== props.initialYaml
   const markers = useMemo(() => problemMarkers(yaml, validation.errors), [yaml, validation])
 
@@ -152,7 +161,13 @@ function PipelineEditor(props: { pipeline?: PipelineSummary; initialYaml: string
 
   useEffect(() => {
     if (!pipeline) return
+    if (pipeline.kind === 'review') {
+      const load = () => void window.lite.reviews.list(pipeline.id).then(setReviews)
+      load()
+      return window.lite.reviews.onChanged(load)
+    }
     void window.lite.pipelines.ticks(pipeline.id).then(setTicks)
+    return undefined
   }, [pipeline, pipeline?.lastTick?.id])
 
   const act = async (label: string, work: () => Promise<unknown>) => {
@@ -196,7 +211,7 @@ function PipelineEditor(props: { pipeline?: PipelineSummary; initialYaml: string
           )}
           {pipeline && (
             <ToolbarButton disabled={dirty || !!busy} onClick={() => void act('run', () => window.lite.pipelines.runNow(pipeline.id))}>
-              <RefreshCw className={`size-3.5 ${busy === 'run' ? 'animate-spin' : ''}`} /> Run now
+              <RefreshCw className={`size-3.5 ${busy === 'run' ? 'animate-spin' : ''}`} /> {pipeline.kind === 'review' ? 'Run review now' : 'Run now'}
             </ToolbarButton>
           )}
           {pipeline && (
@@ -225,7 +240,40 @@ function PipelineEditor(props: { pipeline?: PipelineSummary; initialYaml: string
         </div>
       </div>
 
-      {pipeline && (
+      {pipeline?.kind === 'review' && (
+        <div>
+          <h2 className="mb-2 text-sm font-medium text-muted">Recent reviews</h2>
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted">
+              <tr className="[&_th]:border-b [&_th]:border-line [&_th]:py-1.5 [&_th]:font-medium">
+                <th>Started</th>
+                <th>Status</th>
+                <th>Findings</th>
+                <th>Cost</th>
+              </tr>
+            </thead>
+            <tbody className="[&_td]:border-b [&_td]:border-line [&_td]:py-1.5">
+              {reviews.map((r) => (
+                <tr key={r.id}>
+                  <td title={new Date(r.createdAt).toLocaleString()}>{relativeTime(r.createdAt)}</td>
+                  <td className={r.status === 'failed' ? 'text-crit' : r.status === 'done' ? 'text-[#0d7a4d]' : 'text-muted'}>{r.error ?? r.status.replace(/_/g, ' ')}</td>
+                  <td>{r.result ? `${r.result.findings.length} (${r.result.findings.filter((f) => f.status === 'proven').length} proven)` : '–'}</td>
+                  <td>{r.costUsd !== null ? `$${r.costUsd.toFixed(2)}` : '–'}</td>
+                </tr>
+              ))}
+              {reviews.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="text-muted">
+                    No reviews yet. Activate the pipeline to follow its schedule, or run a review now. The Reviews page shows each report.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {pipeline && pipeline.kind !== 'review' && (
         <div>
           <h2 className="mb-2 text-sm font-medium text-muted">Recent polls</h2>
           <table className="w-full text-sm">

@@ -135,6 +135,36 @@ access:
 
 Investigations run unattended, so permissions are explicit. `access` becomes `--add-dir` and `--allowedTools` flags, and everything else is denied on the spot. When Claude is denied something it needed, the chat shows an **Allow and resume** button. See [ADR 0007](.ADR/0007-explicit-permissions.md).
 
+## Scheduled reviews
+
+Some problems never write an error log: latency that grows tenfold, fallbacks that fire, a queue that fills up. A review pipeline (`kind: review`) looks at a Datadog dashboard on a schedule, compares it with the window before, and asks Claude to report what is new or changed, with proof:
+
+```yaml
+version: 1
+kind: review
+name: checkout-weekly
+workspace: checkout
+schedule: "0 8 * * MON"            # five-field cron, machine time
+source:
+  connection: datadog-us1          # a Datadog log source with keys
+  dashboard: abc-def-ghi           # its metric widgets are compared week over week
+  envs: [prod, stage]
+review:
+  prompt: |
+    Weekly release-readiness review of checkout. Report only.
+  model: opus
+  max_budget_usd: 10               # required
+access:
+  repos: [checkout]
+  mcp: [datadog]
+```
+
+- **The pre-check spends no tokens.** Lite reads the dashboard and its metric queries through the Datadog API and only opens a Claude session when a series moved past the thresholds, a query broke, a closed finding came back, or on the first review.
+- **Findings are cards on the board**, matched across reviews by a stable id. A finding claimed as proven without samples, a reason it is unexpected, a mechanism, a blast radius and a build check is marked **suspected**.
+- **The report, ticket drafts and attachments** go to a local folder and to the **Reviews** page. Nothing is filed or posted.
+
+The log source key needs `dashboards_read` and `timeseries_query` besides `logs_read_data`. See [ADR 0011](.ADR/0011-scheduled-reviews.md).
+
 ## Company context
 
 Two local, git-ignored files hold everything specific to your company:
@@ -194,6 +224,7 @@ Smoke tests build the app and drive it with Playwright. Screenshots go to `/tmp/
 | `npm run smoke:tickets` | Duplicate commented, new ticket, `link_ticket` and Allow and resume | haiku |
 | `npm run smoke:context` | Editing `CONTEXT.md` and `catalog.yaml`, conflict warning, validation | no |
 | `npm run smoke:delete` | Deleting a run and cleaning old ones | no |
+| `npm run smoke:review` | Review pipeline: pre-check against a fake Datadog API, findings, report and a skipped second review | no (fake `claude`) |
 
 The schema lives in `src/main/db/schema.ts`. After changing it, run `npm run db:generate`. To wipe everything: `npm run db:down` and `docker volume rm diagnara-lite_diagnara-lite-pgdata`.
 
@@ -215,7 +246,7 @@ Design decisions are recorded in [`.ADR/`](.ADR/README.md).
 
 ## Roadmap
 
-- Scheduled reviews anchored on a dashboard, to catch degradation that produces no error log (latency, fallbacks, growing queues)
+- Review pre-check for New Relic dashboards, and Datadog monitors as a source of signals
 - More log sources: Sentry, CloudWatch, webhooks
 - Security phase: PII redaction, local MCP authentication, a credential vault
 - Semantic deduplication with embeddings

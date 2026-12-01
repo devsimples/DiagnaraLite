@@ -34,7 +34,8 @@
     "smoke:settings": "electron-vite build && node scripts/smoke-settings.mjs",
     "smoke:log-sources": "electron-vite build && node scripts/smoke-log-sources.mjs",
     "smoke:pipeline-chat": "electron-vite build && node scripts/smoke-pipeline-chat.mjs",
-    "smoke:ai-provider": "electron-vite build && node scripts/smoke-ai-provider.mjs"
+    "smoke:ai-provider": "electron-vite build && node scripts/smoke-ai-provider.mjs",
+    "smoke:review": "electron-vite build && node scripts/smoke-review.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

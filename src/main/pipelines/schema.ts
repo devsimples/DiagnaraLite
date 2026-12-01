@@ -2,39 +2,19 @@ import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { CLAUDE_EFFORTS, type ClaudeEffort } from '@shared/runs'
 import { NEWRELIC_EVENT_TYPES, NEWRELIC_FIELD_KEYS, implicitSourceName, type NewRelicEventType, type NewRelicFieldKey } from '@shared/log-sources'
+import { parseReviewDocument, type ReviewPipeline } from '../reviews/schema'
+import { accessSchema, duration, issuesToErrors, pipelineName, type ValidationError } from './common-schema'
 
-const UNITS: Record<string, number> = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }
-
-/** "30s", "2m", "24h", "7d" in milliseconds. */
-export function parseDuration(value: string): number | undefined {
-  const match = /^(\d+)([smhd])$/.exec(value.trim())
-  if (!match) return undefined
-  const [, amount, unit] = match
-  return Number(amount) * (UNITS[unit as string] ?? 0)
-}
-
-const duration = (min: number, label: string) =>
-  z
-    .string()
-    .transform((value, ctx) => {
-      const ms = parseDuration(value)
-      if (ms === undefined) {
-        ctx.addIssue({ code: 'custom', message: 'use a number followed by s, m, h or d, like 2m' })
-        return z.NEVER
-      }
-      if (ms < min) {
-        ctx.addIssue({ code: 'custom', message: `must be at least ${label}` })
-        return z.NEVER
-      }
-      return ms
-    })
+export { parseDuration, type ValidationError } from './common-schema'
 
 export const DEDUP_FIELDS = ['service', 'env', 'error_kind', 'logger'] as const
 
 /** YAML v1 as written by the engineer (spec section 5.1). */
 export const pipelineYamlSchema = z.object({
   version: z.literal(1),
-  name: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/, 'use lowercase letters, numbers and dashes, 2 to 63 characters'),
+  /** Optional: pipelines without it watch logs. `review` pipelines have their own schema (ADR 0011). */
+  kind: z.literal('log').optional(),
+  name: pipelineName,
   description: z.string().optional(),
   workspace: z.string().optional(),
   source: z
@@ -82,16 +62,7 @@ export const pipelineYamlSchema = z.object({
       auto: z.boolean().default(false)
     })
     .optional(),
-  access: z
-    .object({
-      repos: z.array(z.string()).default([]),
-      /** Keys in the `mcp_servers` of catalog.yaml: the MCP servers available to Lite this pipeline uses. */
-      mcp: z.array(z.string()).default([]),
-      /** Names in the `profiles` of catalog.yaml. Default profiles apply without being listed. */
-      profiles: z.array(z.string()).default([]),
-      tools: z.array(z.string()).default([])
-    })
-    .default({ repos: [], mcp: [], profiles: [], tools: [] }),
+  access: accessSchema,
   limits: z
     .object({
       max_new_signatures_per_tick: z.number().int().positive().default(5)
@@ -136,11 +107,6 @@ export interface Pipeline {
   limits: { maxNewSignaturesPerTick: number }
 }
 
-export interface ValidationError {
-  path: string
-  message: string
-}
-
 export type ParseResult = { ok: true; pipeline: Pipeline } | { ok: false; errors: ValidationError[] }
 
 function toSource(s: z.infer<typeof pipelineYamlSchema>['source']): PipelineSource {
@@ -156,20 +122,44 @@ function toSource(s: z.infer<typeof pipelineYamlSchema>['source']): PipelineSour
   return { connection: implicitSourceName(server), implicitMcpServer: server, ...common }
 }
 
-export function parsePipelineYaml(text: string): ParseResult {
-  let raw: unknown
+/** A log pipeline or a review pipeline, told apart by `kind`. */
+export type AnyPipelineParseResult =
+  | { ok: true; kind: 'log'; pipeline: Pipeline }
+  | { ok: true; kind: 'review'; review: ReviewPipeline }
+  | { ok: false; errors: ValidationError[] }
+
+function readYaml(text: string): { ok: true; raw: unknown } | { ok: false; errors: ValidationError[] } {
   try {
-    raw = parseYaml(text)
+    return { ok: true, raw: parseYaml(text) }
   } catch (error) {
-    return { ok: false, errors: [{ path: '(yaml)', message: error instanceof Error ? error.message.split('\n')[0] ?? '' : String(error) }] }
+    return { ok: false, errors: [{ path: '(yaml)', message: error instanceof Error ? (error.message.split('\n')[0] ?? '') : String(error) }] }
   }
+}
+
+const isReview = (raw: unknown) => typeof raw === 'object' && raw !== null && (raw as { kind?: unknown }).kind === 'review'
+
+export function parseAnyPipelineYaml(text: string): AnyPipelineParseResult {
+  const read = readYaml(text)
+  if (!read.ok) return read
+  if (isReview(read.raw)) {
+    const r = parseReviewDocument(read.raw)
+    return r.ok ? { ok: true, kind: 'review', review: r.review } : r
+  }
+  const r = parseLogDocument(read.raw)
+  return r.ok ? { ok: true, kind: 'log', pipeline: r.pipeline } : r
+}
+
+/** A log pipeline. A review pipeline is refused with a pointer to its own parser. */
+export function parsePipelineYaml(text: string): ParseResult {
+  const read = readYaml(text)
+  if (!read.ok) return read
+  if (isReview(read.raw)) return { ok: false, errors: [{ path: 'kind', message: 'this is a review pipeline, which has no log query to poll' }] }
+  return parseLogDocument(read.raw)
+}
+
+function parseLogDocument(raw: unknown): ParseResult {
   const result = pipelineYamlSchema.safeParse(raw)
-  if (!result.success) {
-    return {
-      ok: false,
-      errors: result.error.issues.map((issue) => ({ path: issue.path.join('.') || '(root)', message: issue.message }))
-    }
-  }
+  if (!result.success) return { ok: false, errors: issuesToErrors(result.error.issues) }
   const y = result.data
   const pipeline: Pipeline = {
     name: y.name,

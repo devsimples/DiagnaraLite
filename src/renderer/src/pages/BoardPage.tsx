@@ -8,7 +8,7 @@ import { compactNumber, relativeTime } from '../components/format'
 import { TicketCard } from '../components/TicketCard'
 import { SeverityBadge, VerdictCard, VerdictLabel } from '../components/VerdictCard'
 
-const CLOSED: SignatureStatus[] = ['resolved', 'ignored', 'not_a_bug', 'duplicate']
+const CLOSED: SignatureStatus[] = ['resolved', 'quiet', 'ignored', 'not_a_bug', 'duplicate']
 
 export function BoardPage({ ready, onOpenRun }: { ready: boolean; onOpenRun: (runId: string) => void }) {
   const [signatures, setSignatures] = useState<SignatureSummary[]>([])
@@ -203,9 +203,10 @@ function SignatureCard({ signature: s, onOpen }: { signature: SignatureSummary; 
   return (
     <button onClick={onOpen} className="block w-full rounded-md border border-line bg-card p-3 text-left shadow-card hover:border-accent-line">
       <div className="mb-1 flex items-center gap-1.5 text-[11px]">
-        <span className="rounded bg-accent-soft px-1.5 py-0.5 font-medium text-accent-700">{s.service ?? 'unknown service'}</span>
+        <span className="rounded bg-accent-soft px-1.5 py-0.5 font-medium text-accent-700">{s.kind === 'finding' ? 'review finding' : (s.service ?? 'unknown service')}</span>
         {s.env && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-muted">{s.env}</span>}
         {s.status === 'regression' && <span className="rounded bg-crit/12 px-1.5 py-0.5 font-medium text-[#b3302e]">regression</span>}
+        {s.status === 'suspected' && <span className="rounded bg-warn/15 px-1.5 py-0.5 font-medium text-[#9a6a06]">suspected</span>}
         {s.verdict && <SeverityBadge severity={s.verdict.severity} />}
         {s.status === 'investigating' && <span className="animate-pulse text-accent">investigating</span>}
         {s.jiraKey && <span className="ml-auto rounded bg-surface-2 px-1.5 py-0.5 font-mono text-ink-soft">{s.jiraKey}</span>}
@@ -261,7 +262,7 @@ function SignatureDrawer({ signature: s, onClose, onOpenRun }: { signature: Sign
         <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs text-muted">
-              {s.service ?? 'unknown service'} {s.env ? `· ${s.env}` : ''} · {s.status}
+              {s.kind === 'finding' ? 'review finding' : (s.service ?? 'unknown service')} {s.env ? `· ${s.env}` : ''} · {s.status}
               {s.verdict && <VerdictLabel verdict={s.verdict.verdict} />}
             </div>
             <div className="mt-1 font-mono text-sm text-ink">{s.normalizedMessage}</div>
@@ -281,7 +282,7 @@ function SignatureDrawer({ signature: s, onClose, onOpenRun }: { signature: Sign
               <SquareArrowOutUpRight className="size-3.5" /> Open investigation
             </ActionButton>
           )}
-          {s.status !== 'investigating' && (
+          {s.status !== 'investigating' && s.kind !== 'finding' && (
             <ActionButton onClick={() => void investigate()} disabled={starting}>
               <Microscope className="size-3.5" /> {s.verdict ? 'Investigate again' : 'Investigate'}
             </ActionButton>
@@ -302,7 +303,7 @@ function SignatureDrawer({ signature: s, onClose, onOpenRun }: { signature: Sign
         <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
           {s.jiraKey && <TicketCard ticketKey={s.jiraKey} />}
           {s.verdict && <VerdictCard verdict={s.verdict} />}
-          <div className="text-xs font-medium text-muted">Sample events ({samples.length})</div>
+          {s.kind !== 'finding' && <div className="text-xs font-medium text-muted">Sample events ({samples.length})</div>}
           {samples.map((e) => (
             <div key={e.id} className="rounded-md border border-line bg-paper p-3 text-[11px]">
               <div className="mb-1 flex justify-between text-muted">

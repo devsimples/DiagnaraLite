@@ -126,9 +126,12 @@ export function PipelineReviewCard({ pipelineId }: { pipelineId: string }) {
       </div>
 
       <footer className="flex items-center justify-end gap-2 border-t border-line px-4 py-3">
-        <button className={BUTTON} disabled={busy !== null} onClick={() => void act('test', () => window.lite.pipelines.dryRun(p.id))}>
-          {busy === 'test' ? <Loader2 className="size-3.5 animate-spin" /> : <FlaskConical className="size-3.5" />} Test without Claude
-        </button>
+        {/* A review's dry run is its pre-check, which the chat runs with pipeline_dry_run. */}
+        {p.kind !== 'review' && (
+          <button className={BUTTON} disabled={busy !== null} onClick={() => void act('test', () => window.lite.pipelines.dryRun(p.id))}>
+            {busy === 'test' ? <Loader2 className="size-3.5 animate-spin" /> : <FlaskConical className="size-3.5" />} Test without Claude
+          </button>
+        )}
         <button
           className={PRIMARY}
           disabled={busy !== null || !canActivate}

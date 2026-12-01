@@ -1,4 +1,5 @@
 import type { DryRunResult, PipelineReview, PipelineSummary, PipelineValidation } from '@shared/pipelines'
+import type { PrecheckSnapshot } from '@shared/reviews'
 import type { RunKind } from '@shared/runs'
 import { parseDuration } from './schema'
 import type { ChatCatalog } from './service'
@@ -15,6 +16,9 @@ export interface PipelineChatService {
   dryRun(id: string, lookbackMs?: number): Promise<DryRunResult>
   runNow(id: string): Promise<void>
   isActive(id: string): Promise<boolean>
+  kindOf(id: string): Promise<'log' | 'review'>
+  /** The pre-check of a review pipeline (ADR 0011). */
+  reviewDryRun(id: string): Promise<PrecheckSnapshot>
 }
 
 const MAX_DRY_RUN_MS = 24 * 3_600_000
@@ -51,13 +55,28 @@ export class PipelineChatTools {
 
   list(runId: string | undefined) {
     return this.inChat(runId, async (s) =>
-      (await s.list()).map((p) => ({ id: p.id, name: p.name, status: p.status, connection: p.connection, query: p.query, lastTick: p.lastTick, nextRunAt: p.nextRunAt }))
+      (await s.list()).map((p) => ({
+        id: p.id,
+        kind: p.kind,
+        name: p.name,
+        status: p.status,
+        connection: p.connection,
+        ...(p.kind === 'review' ? { schedule: p.schedule } : { query: p.query, lastTick: p.lastTick }),
+        nextRunAt: p.nextRunAt
+      }))
     )
   }
 
-  /** `lookback` is a duration like 30m or 6h, at most a day. Without it, the pipeline's own lookback. */
+  /**
+   * `lookback` is a duration like 30m or 6h, at most a day. Without it, the pipeline's own lookback.
+   * A review pipeline runs its pre-check instead: the window since its last review, no Claude.
+   */
   dryRun(runId: string | undefined, id: string, lookback?: string) {
-    return this.inChat(runId, async (s) => {
+    return this.inChat(runId, async (s): Promise<DryRunResult | PrecheckSnapshot> => {
+      if ((await s.kindOf(id)) === 'review') {
+        if (lookback !== undefined) throw new Error('lookback: a review pipeline reads the window since its last review; leave lookback out')
+        return s.reviewDryRun(id)
+      }
       let ms: number | undefined
       if (lookback !== undefined) {
         ms = parseDuration(lookback)

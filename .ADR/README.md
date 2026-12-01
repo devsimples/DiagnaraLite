@@ -17,6 +17,7 @@ Keep the list short: one ADR per decision area. Small revisions update the ADR a
 | [0008](0008-tickets-from-the-prompt.md) | Claude files tickets when the prompt asks, starting with a local sandbox Jira |
 | [0009](0009-security-deferred.md) | Security hardening is deferred to a second phase |
 | [0010](0010-open-source-english-and-local-company-context.md) | Open source, in English, with company context kept local |
+| [0011](0011-scheduled-reviews.md) | Scheduled reviews are a second pipeline kind, and their findings are signatures |
 
 All are accepted. Each one describes the current state; when a decision is revised, its ADR says so in the date line.
 

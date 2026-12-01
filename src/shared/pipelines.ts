@@ -13,6 +13,8 @@ export interface TickSummary {
 
 export interface PipelineSummary {
   id: string
+  /** `log` pipelines poll a query; `review` pipelines run a scheduled review (ADR 0011). */
+  kind: 'log' | 'review'
   name: string
   status: PipelineStatus
   yaml: string
@@ -21,6 +23,8 @@ export interface PipelineSummary {
   /** The log source it reads from: a `log_sources` key, or `mcp:<server>` for the old format. */
   connection: string | null
   intervalMs: number | null
+  /** Cron schedule of a review pipeline. */
+  schedule: string | null
   lastTick: TickSummary | null
   /** Set by the scheduler for active pipelines. */
   nextRunAt: string | null

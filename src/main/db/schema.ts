@@ -42,7 +42,15 @@ export const signatures = pgTable('signatures', {
   jiraUrl: text('jira_url'),
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
   /** Status the signature had when an investigation took it, such as `regression`. Restored when the investigation ends without a verdict. */
-  statusBeforeInvestigation: text('status_before_investigation')
+  statusBeforeInvestigation: text('status_before_investigation'),
+  /** `log` for errors the poll found, `finding` for what a review reported (ADR 0011). */
+  kind: text('kind', { enum: ['log', 'finding'] }).notNull().default('log'),
+  /** Latest five-item evidence of a finding. */
+  evidence: jsonb('evidence'),
+  /** Query that tells whether a finding is still live, run by the next pre-check. */
+  recheck: jsonb('recheck'),
+  /** Version that carries the fix of a finding, when known. */
+  fixVersion: text('fix_version')
 })
 
 export const signatureHits = pgTable(
@@ -63,7 +71,7 @@ export const runs = pgTable(
     pipelineId: uuid('pipeline_id').references(() => pipelines.id, { onDelete: 'set null' }),
     signatureId: uuid('signature_id').references(() => signatures.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
-    kind: text('kind', { enum: ['investigation', 'general_chat'] }).notNull(),
+    kind: text('kind', { enum: ['investigation', 'general_chat', 'review'] }).notNull(),
     status: text('status').notNull(),
     cwd: text('cwd').notNull(),
     /** True once Claude has written a transcript, so later turns must use --resume. */
@@ -133,3 +141,27 @@ export const sandboxComments = pgTable('sandbox_comments', {
   body: text('body').notNull(),
   createdAt: createdAt()
 })
+
+/** One scheduled review of a `kind: review` pipeline (ADR 0011): its window, pre-check and result. */
+export const reviews = pgTable(
+  'reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    pipelineId: uuid('pipeline_id').references(() => pipelines.id, { onDelete: 'cascade' }),
+    /** The Claude session, or null when the pre-check found nothing to review. */
+    runId: uuid('run_id').references(() => runs.id, { onDelete: 'set null' }),
+    status: text('status', { enum: ['prechecking', 'skipped_no_changes', 'reviewing', 'done', 'failed'] }).notNull(),
+    trigger: text('trigger', { enum: ['schedule', 'manual'] }).notNull(),
+    windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
+    windowEnd: timestamp('window_end', { withTimezone: true }).notNull(),
+    precheck: jsonb('precheck'),
+    result: jsonb('result'),
+    reportMarkdown: text('report_markdown'),
+    /** Folder with REPORT.md and the drafts of this review. */
+    folder: text('folder'),
+    error: text('error'),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true })
+  },
+  (t) => [index('reviews_pipeline_idx').on(t.pipelineId, t.createdAt)]
+)

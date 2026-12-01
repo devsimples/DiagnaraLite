@@ -25,7 +25,11 @@ export const SIGNATURE_STATUSES = [
   'duplicate',
   'ignored',
   'resolved',
-  'regression'
+  'regression',
+  /** A review finding that lacks part of the evidence bar (ADR 0011). */
+  'suspected',
+  /** A review finding whose query went silent on a build with its fix. */
+  'quiet'
 ] as const
 export type SignatureStatus = (typeof SIGNATURE_STATUSES)[number]
 
@@ -38,15 +42,17 @@ export type MovableStatus = (typeof MOVABLE_STATUSES)[number]
 
 /** Columns of the error board, left to right. Baseline signatures live in an optional extra column. */
 export const BOARD_COLUMNS: { title: string; statuses: SignatureStatus[] }[] = [
-  { title: 'New', statuses: ['new', 'regression'] },
+  { title: 'New', statuses: ['new', 'regression', 'suspected'] },
   { title: 'Investigating', statuses: ['investigating'] },
   { title: 'Triaged', statuses: ['triaged'] },
   { title: 'Ticketed', statuses: ['ticketed'] },
-  { title: 'Closed', statuses: ['resolved', 'ignored', 'not_a_bug', 'duplicate'] }
+  { title: 'Closed', statuses: ['resolved', 'quiet', 'ignored', 'not_a_bug', 'duplicate'] }
 ]
 
 export interface SignatureSummary {
   id: string
+  /** `log` for errors the poll found, `finding` for what a review reported (ADR 0011). */
+  kind: 'log' | 'finding'
   fingerprint: string
   service: string | null
   env: string | null
