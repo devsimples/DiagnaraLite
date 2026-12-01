@@ -217,7 +217,11 @@ export class LiteMcpServer {
     )
     server.registerTool(
       'pipeline_schema',
-      { title: 'Pipeline YAML format', description: 'JSON Schema of the pipeline YAML and a commented example.' },
+      {
+        title: 'Pipeline YAML format',
+        description:
+          'JSON Schemas and commented examples of both pipeline kinds: log pipelines (poll a query) and review pipelines (kind: review, a scheduled review of a dashboard).'
+      },
       () => run(() => handlers.schema(runId))
     )
     server.registerTool(
@@ -247,7 +251,7 @@ export class LiteMcpServer {
     )
     server.registerTool(
       'pipeline_list',
-      { title: 'List pipelines', description: 'Pipelines with status, log source, query, last tick and next tick.' },
+      { title: 'List pipelines', description: 'Pipelines with kind, status, log source, query or schedule, last tick and next run.' },
       () => run(() => handlers.list(runId))
     )
     server.registerTool(
@@ -256,14 +260,19 @@ export class LiteMcpServer {
         title: 'Test a pipeline without investigating',
         description:
           'Reads the pipeline window from its log source and groups errors like the poll does, without saving anything and without opening investigations. ' +
-          'Returns events read, how many errors would be new or are already known, and up to five examples.',
-        inputSchema: { id, lookback: z.string().optional().describe('Window to read, like 30m or 6h, at most 24h. Defaults to the pipeline lookback') }
+          'Returns events read, how many errors would be new or are already known, and up to five examples. ' +
+          'For a review pipeline it runs the pre-check instead: the metric series that changed since the last review and whether a review would open. No Claude session.',
+        inputSchema: { id, lookback: z.string().optional().describe('Log pipelines only: window to read, like 30m or 6h, at most 24h. Defaults to the pipeline lookback') }
       },
       (input) => run(() => handlers.dryRun(runId, input.id, input.lookback))
     )
     server.registerTool(
       'pipeline_run_now',
-      { title: 'Poll an active pipeline now', description: 'Starts a tick of an active pipeline right away.', inputSchema: { id } },
+      {
+        title: 'Run an active pipeline now',
+        description: 'Starts a tick of an active log pipeline right away. For an active review pipeline it starts a review, which may open a Claude session and spend plan quota.',
+        inputSchema: { id }
+      },
       (input) => run(() => handlers.runNow(runId, input.id))
     )
   }

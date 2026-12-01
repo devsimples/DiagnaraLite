@@ -6,7 +6,7 @@ export type RunStatus = (typeof RUN_STATUSES)[number]
 
 export const FINAL_STATUSES: readonly RunStatus[] = ['completed', 'needs_attention', 'failed', 'cancelled', 'interrupted']
 
-export type RunKind = 'investigation' | 'general_chat'
+export type RunKind = 'investigation' | 'general_chat' | 'review'
 
 /** Values of Claude Code's `--effort` flag, lowest first. */
 export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const

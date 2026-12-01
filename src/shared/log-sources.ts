@@ -6,16 +6,16 @@
 export const LOG_SOURCE_PROVIDERS = ['datadog', 'newrelic'] as const
 export type LogSourceProviderId = (typeof LOG_SOURCE_PROVIDERS)[number]
 
-/** Datadog sites and their API hosts (spec 002, D3). */
+/** Datadog sites with their API hosts (spec 002, D3) and web app hosts, for links to dashboards. */
 export const DATADOG_SITES = {
-  US1: { label: 'US1 (app.datadoghq.com)', apiHost: 'api.datadoghq.com' },
-  US3: { label: 'US3 (us3.datadoghq.com)', apiHost: 'api.us3.datadoghq.com' },
-  US5: { label: 'US5 (us5.datadoghq.com)', apiHost: 'api.us5.datadoghq.com' },
-  EU1: { label: 'EU1 (app.datadoghq.eu)', apiHost: 'api.datadoghq.eu' },
-  AP1: { label: 'AP1 (ap1.datadoghq.com)', apiHost: 'api.ap1.datadoghq.com' },
-  AP2: { label: 'AP2 (ap2.datadoghq.com)', apiHost: 'api.ap2.datadoghq.com' },
-  UK1: { label: 'UK1 (uk1.datadoghq.com)', apiHost: 'api.uk1.datadoghq.com' },
-  'US1-FED': { label: 'US1-FED (app.ddog-gov.com)', apiHost: 'api.ddog-gov.com' }
+  US1: { label: 'US1 (app.datadoghq.com)', apiHost: 'api.datadoghq.com', appHost: 'app.datadoghq.com' },
+  US3: { label: 'US3 (us3.datadoghq.com)', apiHost: 'api.us3.datadoghq.com', appHost: 'us3.datadoghq.com' },
+  US5: { label: 'US5 (us5.datadoghq.com)', apiHost: 'api.us5.datadoghq.com', appHost: 'us5.datadoghq.com' },
+  EU1: { label: 'EU1 (app.datadoghq.eu)', apiHost: 'api.datadoghq.eu', appHost: 'app.datadoghq.eu' },
+  AP1: { label: 'AP1 (ap1.datadoghq.com)', apiHost: 'api.ap1.datadoghq.com', appHost: 'ap1.datadoghq.com' },
+  AP2: { label: 'AP2 (ap2.datadoghq.com)', apiHost: 'api.ap2.datadoghq.com', appHost: 'ap2.datadoghq.com' },
+  UK1: { label: 'UK1 (uk1.datadoghq.com)', apiHost: 'api.uk1.datadoghq.com', appHost: 'uk1.datadoghq.com' },
+  'US1-FED': { label: 'US1-FED (app.ddog-gov.com)', apiHost: 'api.ddog-gov.com', appHost: 'app.ddog-gov.com' }
 } as const
 export type DatadogSite = keyof typeof DATADOG_SITES
 export const DATADOG_SITE_IDS = Object.keys(DATADOG_SITES) as DatadogSite[]

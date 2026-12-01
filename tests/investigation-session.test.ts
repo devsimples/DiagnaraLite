@@ -38,6 +38,7 @@ const catalog: Catalog = {
 
 const signature: SignatureSummary = {
   id: 'sig-1',
+  kind: 'log',
   fingerprint: 'fp',
   service: 'aaa',
   env: 'prod',

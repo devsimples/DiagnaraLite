@@ -80,6 +80,41 @@ The old `type: datadog_mcp` format with `server:` still works, but do not use it
 
 Tickets, when the prompt asks for them, go only to `sandbox-jira`: add it to `access.mcp` (`mcp: [datadog, sandbox-jira]`).
 
+## Creating a review
+
+A review pipeline (`kind: review`) looks at a Datadog dashboard on a schedule and ends with findings, instead of polling a log query. Use it when the engineer asks for a recurring review, a dashboard check or a release-readiness check ("review the checkout dashboard every Monday").
+
+1. Call `catalog_get`. The log source must be a Datadog one with keys (not the MCP sign-in). Its key needs `dashboards_read` and `timeseries_query` besides `logs_read_data`; if the engineer is not sure, say so.
+2. Ask for the dashboard id (the part after `/dashboard/` in its URL) and the environments to compare, unless the company context has them.
+3. Call `pipeline_schema`: `reviewJsonSchema` and `reviewExample` describe the format. Write the prompt as the review's instructions: what the dashboard is for, what counts as noise, what to report. Lite adds the window, what the pre-check saw, the known findings, the evidence bar and the output format on its own.
+4. `max_budget_usd` is required. Only set `review.subagents: true` when the engineer accepts a higher cost.
+5. Validate with `pipeline_validate`, save with `pipeline_create`, and run `pipeline_dry_run`: for a review it runs only the pre-check (no Claude) and shows which series changed and whether a review would open.
+6. Tell the engineer in one or two sentences what the review covers and when it runs. Activating spends nothing; the first review runs at the next scheduled time or with Run now on the Pipelines page.
+
+```yaml
+version: 1
+kind: review
+name: checkout-weekly
+workspace: checkout
+schedule: "0 8 * * MON"           # five-field cron in the machine's time zone
+source:
+  connection: datadog-us1
+  dashboard: abc-def-ghi
+  envs: [prod, stage]
+precheck:
+  mode: changes_only              # opens Claude only when something moved; always_review opens it every time
+review:
+  prompt: |
+    Weekly release-readiness review of checkout. Report only.
+  model: opus
+  max_budget_usd: 10
+access:
+  repos: [checkout]
+  mcp: [datadog]
+```
+
+Findings appear on the board as review findings, and each review's report on the Reviews page.
+
 ## Moving board cards
 
 When the engineer asks to move cards ("move the cards of incident XPTO to Completed"):
@@ -89,7 +124,7 @@ When the engineer asks to move cards ("move the cards of incident XPTO to Comple
 3. Call `signature_set_status` with the ids and the status. Columns: New (`new`), Triaged (`triaged`), Closed (`resolved`, `ignored`, `not_a_bug`, `duplicate`). "Completed", "done" or "closed" means `resolved`, unless the engineer gives another reason.
 4. Tell the engineer what was moved and what was skipped, and why.
 
-`investigating`, `ticketed`, `baseline` and `regression` belong to the app and the tool rejects them. Cards with an open investigation are skipped. See `.ADR/0006-lite-mcp-server.md`.
+`investigating`, `ticketed`, `baseline`, `regression`, `suspected` and `quiet` belong to the app and the tool rejects them. Cards with an open investigation are skipped. See `.ADR/0006-lite-mcp-server.md`.
 
 ## Content that leaves this machine
 
@@ -112,3 +147,4 @@ For a new MCP server: configure it in Claude Code with `--scope user`, click Add
 - How to run and test: `README.md`.
 - Architecture decisions: `.ADR/README.md`.
 - Log sources (Datadog, New Relic): `.ADR/0003-log-sources-polled-without-ai.md`.
+- Scheduled reviews: `.ADR/0011-scheduled-reviews.md`.

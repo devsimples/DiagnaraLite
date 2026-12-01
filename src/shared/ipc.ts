@@ -5,6 +5,7 @@ import type { DashboardStats } from './dashboard'
 import type { LogSourceInput, LogSourceTestResult } from './log-sources'
 import type { DryRunResult, PipelineReview, PipelineSummary, PipelineValidation, TickSummary } from './pipelines'
 import type { Preferences, PreferencesPatch } from './preferences'
+import type { ReviewSummary } from './reviews'
 import type { RunEventRecord, RunSummary, StartRunInput } from './runs'
 import type { LogEvent, SignatureStatus, SignatureSummary } from './signals'
 import type { McpToolsListing, SystemStatus } from './system'
@@ -14,7 +15,7 @@ import type { SandboxIssue } from './tickets'
  * Bump when LiteApi changes. In `npm run dev` the renderer reloads on its own but the preload does not,
  * so the renderer compares this with the preload's copy and asks for a restart instead of failing.
  */
-export const API_VERSION = 12
+export const API_VERSION = 13
 
 /** Channel names shared by main and preload so they cannot drift. */
 export const IPC = {
@@ -71,6 +72,11 @@ export const IPC = {
   },
   dashboard: {
     stats: 'dashboard:stats'
+  },
+  reviews: {
+    list: 'reviews:list',
+    get: 'reviews:get',
+    changed: 'reviews:changed'
   },
   tickets: {
     get: 'tickets:get'
@@ -176,6 +182,13 @@ export interface LiteApi {
   dashboard: {
     /** Counts for the home dashboard. Refresh on the pipelines, signatures and runs change events. */
     stats(): Promise<DashboardStats>
+  }
+  /** Scheduled reviews of `kind: review` pipelines (ADR 0011). Started from the Pipelines page or by their schedule. */
+  reviews: {
+    /** Most recent first; only one pipeline's when `pipelineId` is given. Empty until the environment is ready. */
+    list(pipelineId?: string): Promise<ReviewSummary[]>
+    get(id: string): Promise<ReviewSummary | null>
+    onChanged(cb: () => void): Unsubscribe
   }
   tickets: {
     /** A ticket from the local sandbox Jira (ADR 0008). */

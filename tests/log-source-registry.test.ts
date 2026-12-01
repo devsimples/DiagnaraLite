@@ -6,6 +6,7 @@ import type { PipelineSource } from '../src/main/pipelines/schema'
 import type { PollParams, PollResult } from '../src/main/sources/datadog/poll-script'
 import { MemorySecretStore } from '../src/main/sources/datadog/oauth'
 import { SourceError } from '../src/main/sources/errors'
+import { DatadogMetricsApi } from '../src/main/sources/datadog/metrics'
 import { LogSourceRegistry, type McpLogClient, type SourceAdapter } from '../src/main/sources/registry'
 
 const params: PollParams = { query: 'q', from: '2026-11-18T10:00:00.000Z', to: '2026-11-18T10:10:00.000Z', pageLimit: 10, maxPages: 1 }
@@ -208,5 +209,22 @@ describe('LogSourceRegistry', () => {
     await registry.sourceFor(src('dd')).poll(params)
     await registry.sourceFor(src('dd')).poll(params)
     expect(states).toEqual([{ name: 'dd', state: 'connected' }])
+  })
+})
+
+describe('LogSourceRegistry.metricsApi', () => {
+  it('builds the Datadog metrics client with the stored keys', async () => {
+    const api = await registry.metricsApi('dd')
+    expect(api).toBeInstanceOf(DatadogMetricsApi)
+  })
+
+  it('refuses a source the pre-check cannot read', async () => {
+    await expect(registry.metricsApi('nr')).rejects.toThrow(/Datadog log source with keys/)
+    await expect(registry.metricsApi('missing')).rejects.toThrow(/not a log source/)
+  })
+
+  it('asks for the keys when they are missing', async () => {
+    await secrets.delete('log-source:dd:app_key')
+    await expect(registry.metricsApi('dd')).rejects.toMatchObject({ state: 'missing_keys' })
   })
 })

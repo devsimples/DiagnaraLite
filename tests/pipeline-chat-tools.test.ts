@@ -25,10 +25,15 @@ const service: PipelineChatService = {
   runNow: async (id) => {
     calls.push(['runNow', id])
   },
-  isActive: async () => true
+  isActive: async () => true,
+  kindOf: async (id) => (id.startsWith('r') ? 'review' : 'log'),
+  reviewDryRun: async (id) => {
+    calls.push(['reviewDryRun', id])
+    return { worthReviewing: true } as never
+  }
 }
 
-const kinds: Record<string, RunKind> = { chat: 'general_chat', inv: 'investigation' }
+const kinds: Record<string, RunKind> = { chat: 'general_chat', inv: 'investigation', rev: 'review' }
 const tools = new PipelineChatTools({ service: () => service, runKind: async (id) => (id ? kinds[id] : undefined) })
 
 describe('PipelineChatTools', () => {
@@ -62,5 +67,15 @@ describe('PipelineChatTools', () => {
     expect(await tools.validate('chat', 'bad')).toEqual({ ok: false, errors: [{ path: 'source.connection', message: 'nope' }] })
     await tools.runNow('chat', 'p1')
     expect(calls.at(-1)).toEqual(['runNow', 'p1'])
+  })
+
+  it('dry-runs a review pipeline as its pre-check, which takes no lookback', async () => {
+    expect(await tools.dryRun('chat', 'r1')).toEqual({ worthReviewing: true })
+    expect(calls.at(-1)).toEqual(['reviewDryRun', 'r1'])
+    await expect(tools.dryRun('chat', 'r1', '30m')).rejects.toThrow(/review pipeline/)
+  })
+
+  it('refuses pipeline tools inside a review session too', async () => {
+    await expect(tools.list('rev')).rejects.toThrow(/only in the general chat/)
   })
 })

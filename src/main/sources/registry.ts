@@ -14,6 +14,7 @@ import type { LogSource } from '../pipelines/poller'
 import type { DatadogStatus } from './datadog/client'
 import type { SecretStore } from './datadog/oauth'
 import type { PollParams, PollResult } from './datadog/poll-script'
+import { DatadogMetricsApi } from './datadog/metrics'
 import { DatadogApiSource } from './datadog/rest'
 import { SourceError } from './errors'
 import { NewRelicSource } from './newrelic/nerdgraph'
@@ -132,6 +133,24 @@ export class LogSourceRegistry extends EventEmitter {
   resolve(name: string): LogSourceEntry | undefined {
     if (name.startsWith('mcp:')) return { provider: 'datadog', auth: 'mcp_oauth', mcpServer: name.slice(4) }
     return this.opts.catalog().logSources[name]
+  }
+
+  /**
+   * Dashboards, metrics and log counts for the review pre-check (ADR 0011), with the keys of a Datadog log source.
+   * Built per call, so a key change applies to the next review.
+   */
+  async metricsApi(name: string): Promise<DatadogMetricsApi> {
+    const entry = this.resolve(name)
+    if (!entry) throw new SourceError('error', `'${name}' is not a log source of catalog.yaml; add it in Settings > Log sources`)
+    if (entry.provider !== 'datadog' || entry.auth === 'mcp_oauth') {
+      throw new SourceError('error', `'${name}' cannot be used by a review: the pre-check needs a Datadog log source with keys (API and application keys, or a personal access token)`)
+    }
+    const keys = await this.storedKeys(name, entry)
+    const missing = secretFieldsOf(entry).filter((f) => !keys[f])
+    if (missing.length) throw new SourceError('missing_keys', `The keys of '${name}' are missing. Add them in Settings > Log sources.`)
+    const baseUrl = this.opts.endpoints?.datadogApiUrl ? { baseUrl: this.opts.endpoints.datadogApiUrl } : {}
+    if (entry.auth === 'pat') return new DatadogMetricsApi({ site: entry.site, pat: keys.pat ?? '', ...baseUrl })
+    return new DatadogMetricsApi({ site: entry.site, apiKey: keys.api_key ?? '', appKey: keys.app_key ?? '', ...baseUrl })
   }
 
   sourceFor(source: PipelineSource): LogSource {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookText, KanbanSquare, MessageSquarePlus, MessagesSquare, Settings, Workflow, type LucideIcon } from 'lucide-react'
+import { BookText, ClipboardCheck, KanbanSquare, MessageSquarePlus, MessagesSquare, Settings, Workflow, type LucideIcon } from 'lucide-react'
 import { API_VERSION } from '@shared/ipc'
 import type { SystemStatus } from '@shared/system'
 import { LOG_SOURCE_STATE_LABELS, isLogSourceDown } from '@shared/log-sources'
@@ -7,13 +7,14 @@ import { BoardPage } from './pages/BoardPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ContextPage } from './pages/ContextPage'
 import { PipelinesPage } from './pages/PipelinesPage'
+import { ReviewsPage } from './pages/ReviewsPage'
 import { RunsPage } from './pages/RunsPage'
 import { SettingsPage, type SettingsTab } from './pages/SettingsPage'
 import { subscribeRuns, useRuns } from './store/runs'
 import { isNewChatShortcut } from './components/shortcuts'
 import logo from '../../../resources/logo.png'
 
-type Page = 'dashboard' | 'board' | 'pipelines' | 'runs' | 'context' | 'settings'
+type Page = 'dashboard' | 'board' | 'pipelines' | 'reviews' | 'runs' | 'context' | 'settings'
 
 export function App() {
   const [page, setPage] = useState<Page>('board')
@@ -144,6 +145,15 @@ export function App() {
             }}
           />
         )}
+        {page === 'reviews' && (
+          <ReviewsPage
+            ready={ready}
+            onOpenRun={(id) => {
+              useRuns.getState().select(id)
+              setPage('runs')
+            }}
+          />
+        )}
         {page === 'runs' && status && (
           <RunsPage
             ready={ready}
@@ -179,7 +189,9 @@ const NAV_ITEMS: NavItem[] = [
   { page: 'board', label: 'Board', name: 'Error board', icon: KanbanSquare,
     description: 'New errors your pipelines found, grouped by signature. Start an investigation from a card.' },
   { page: 'pipelines', label: 'Pipelines', name: 'Pipelines', icon: Workflow,
-    description: 'Jobs that watch a Datadog query on a schedule and send each new error to the board.' },
+    description: 'Jobs that watch a Datadog query on a schedule and send each new error to the board, or review a dashboard every week.' },
+  { page: 'reviews', label: 'Reviews', name: 'Reviews', icon: ClipboardCheck,
+    description: 'Scheduled reviews of a dashboard: what changed since the last one, proven findings and ticket drafts.' },
   { page: 'runs', label: 'Runs', name: 'Runs', icon: MessagesSquare,
     description: 'Chat with Claude and follow every investigation session, live or finished.' },
   { page: 'context', label: 'Context', name: 'Company context', icon: BookText,

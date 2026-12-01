@@ -15,6 +15,7 @@ import { removeLogSource, setLogSource, setMcpAvailable, setMcpTools } from '../
 import { LOG_SOURCE_NAME, type LogSourceInput } from '@shared/log-sources'
 import { contextFileSpecs, readContextFile, saveContextFile, validateContextFile } from '../context/context-files'
 import type { RunEngine, RunEventMessage } from '../runs/engine'
+import type { Reviewer } from '../reviews/reviewer'
 
 export function registerIpc(bootstrap: Bootstrap, appRoot: string, getTarget: () => WebContents | undefined): void {
   const engine = (): RunEngine => {
@@ -110,6 +111,11 @@ export function registerIpc(bootstrap: Bootstrap, appRoot: string, getTarget: ()
     return bootstrap.investigator.investigate(id)
   })
   ipcMain.handle(IPC.dashboard.stats, () => bootstrap.dashboardStats())
+  ipcMain.handle(IPC.reviews.list, (_e, pipelineId?: string) => (bootstrap.reviewer ? bootstrap.reviewer.list(100, pipelineId) : []))
+  ipcMain.handle(IPC.reviews.get, async (_e, id: string) => (bootstrap.reviewer ? ((await bootstrap.reviewer.get(id)) ?? null) : null))
+  const wireReviewer = (r: Reviewer) => r.on('reviews-changed', () => send(IPC.reviews.changed, null))
+  if (bootstrap.reviewer) wireReviewer(bootstrap.reviewer)
+  bootstrap.on('reviewer', wireReviewer)
   // Settings > Log sources (spec 002): the entry goes to catalog.yaml through the validated save, the keys to the encrypted store.
   ipcMain.handle(IPC.logSources.test, async (_e, name: string) => {
     const result = await pipelines().logSources.test(name)

@@ -14,6 +14,10 @@ import { loadDashboardStats } from '../dashboard/stats'
 import { openDatabase, waitForDatabase, type LiteDatabase } from '../db/client'
 import { migrateDatabase } from '../db/migrate'
 import { Investigator } from '../investigations/investigator'
+import { ReviewRepository } from '../reviews/repo'
+import { reviewAlert } from '../reviews/alert'
+import { Reviewer } from '../reviews/reviewer'
+import type { ReviewSummary } from '@shared/reviews'
 import { LITE_MCP_NAME, LiteMcpServer, SANDBOX_JIRA_MCP_NAME } from '../mcp/server'
 import { parseMcpList } from '../system/mcp-list'
 import { probeMcpTools, spawnProbeChannel } from '../system/mcp-tools'
@@ -26,7 +30,7 @@ import { readContextFile } from '../context/context-files'
 import { sessionPrompt } from './session-prompt'
 import type { SecretStore } from '../sources/datadog/oauth'
 import type { LogSourceChange } from '../sources/registry'
-import { LOG_SOURCE_STATE_LABELS, isLogSourceDown } from '@shared/log-sources'
+import { DATADOG_SITES, LOG_SOURCE_STATE_LABELS, isLogSourceDown } from '@shared/log-sources'
 import { RunEngine, type ActiveProvider, type SessionMcpMessage } from '../runs/engine'
 import { RunRepository } from '../runs/repo'
 import { composeUp, detectProgram, dockerServerVersion, listMcpServers, loginShellEnv } from '../system/detect'
@@ -55,6 +59,7 @@ export class Bootstrap extends EventEmitter {
   engine?: RunEngine
   pipelines?: PipelineService
   investigator?: Investigator
+  reviewer?: Reviewer
   sandboxJira?: SandboxJira
   private db?: LiteDatabase
   private mcp?: LiteMcpServer
@@ -114,6 +119,7 @@ export class Bootstrap extends EventEmitter {
   async close(): Promise<void> {
     clearInterval(this.mcpTimer)
     this.investigator?.stop()
+    this.reviewer?.stop()
     this.engine?.shutdown()
     await this.pipelines?.stop()
     await this.mcp?.stop()
@@ -514,6 +520,42 @@ export class Bootstrap extends EventEmitter {
     investigator.on('error-log', (error: unknown) => this.emit('log', `investigator: ${message(error)}`))
     this.emit('investigator', investigator)
     investigator.start()
+    this.startReviewer(pipelines)
+  }
+
+  /** Scheduled reviews of `kind: review` pipelines (ADR 0011). Their pre-check reads the log source API, never Claude. */
+  private startReviewer(pipelines: PipelineService): void {
+    if (this.reviewer || !this.engine || !this.db) return
+    const reviewer = new Reviewer({
+      pipelines: pipelines.repo,
+      reviews: new ReviewRepository(this.db.orm),
+      signatures: pipelines.signatures,
+      runs: new RunRepository(this.db.orm),
+      engine: this.engine,
+      catalog: () => {
+        const c = pipelines.catalog()
+        if (c.errors.length) throw new Error(`catalog.yaml: ${c.errors.map((e) => `${e.path}: ${e.message}`).join('; ')}`)
+        return c.catalog ?? emptyCatalog()
+      },
+      precheckApi: (connection) => pipelines.logSources.metricsApi(connection),
+      dashboardUrl: (connection, id) => {
+        const entry = pipelines.catalog().catalog?.logSources[connection]
+        return entry?.provider === 'datadog' && entry.auth !== 'mcp_oauth' ? `https://${DATADOG_SITES[entry.site].appHost}/dashboard/${encodeURIComponent(id)}` : null
+      },
+      appRoot: this.appRoot,
+      reviewsDir: join(this.dataDir, 'reviews')
+    })
+    this.reviewer = reviewer
+    pipelines.attachReviews({ runNow: (id) => reviewer.runNow(id), dryRun: (id) => reviewer.dryRun(id), nextRunAt: (schedule) => reviewer.nextRunAt(schedule) })
+    reviewer.on('signatures-changed', () => pipelines.emit('signatures-changed'))
+    reviewer.on('reviews-changed', () => pipelines.emit('pipelines-changed'))
+    reviewer.on('error-log', (error: unknown) => this.emit('log', `reviewer: ${message(error)}`))
+    reviewer.on('review-finished', (r: ReviewSummary) => {
+      const alert = reviewAlert(r)
+      if (alert) this.emit('alert', alert)
+    })
+    this.emit('reviewer', reviewer)
+    reviewer.start()
   }
 
   /**

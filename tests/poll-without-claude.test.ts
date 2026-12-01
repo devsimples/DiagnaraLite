@@ -5,8 +5,17 @@ import { describe, expect, it } from 'vitest'
 const ROOT = resolve(__dirname, '..')
 const SRC = join(ROOT, 'src')
 
-/** Everything the poll path loads must stay away from Claude: polling never spends tokens (spec 002, D0). */
-const ROOTS = [join(SRC, 'main/pipelines/poller.ts'), join(SRC, 'main/pipelines/service.ts'), ...filesUnder(join(SRC, 'main/sources'))]
+/**
+ * Everything the poll path loads must stay away from Claude: polling never spends tokens (spec 002, D0).
+ * The review pre-check follows the same rule (ADR 0011).
+ */
+const ROOTS = [
+  join(SRC, 'main/pipelines/poller.ts'),
+  join(SRC, 'main/pipelines/service.ts'),
+  join(SRC, 'main/reviews/precheck.ts'),
+  join(SRC, 'main/reviews/schedule.ts'),
+  ...filesUnder(join(SRC, 'main/sources'))
+]
 
 function filesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -46,7 +55,15 @@ describe('the poll path', () => {
 
   it('reaches the sources it is meant to load', () => {
     const rel = [...files].map((f) => relative(ROOT, f))
-    expect(rel).toEqual(expect.arrayContaining(['src/main/sources/registry.ts', 'src/main/sources/datadog/rest.ts', 'src/main/sources/newrelic/nerdgraph.ts']))
+    expect(rel).toEqual(
+      expect.arrayContaining([
+        'src/main/sources/registry.ts',
+        'src/main/sources/datadog/rest.ts',
+        'src/main/sources/newrelic/nerdgraph.ts',
+        'src/main/sources/datadog/metrics.ts',
+        'src/main/reviews/dashboard.ts'
+      ])
+    )
   })
 
   it('never loads the Claude runtime', () => {
