@@ -102,7 +102,11 @@ export class Investigator extends EventEmitter {
    * New or regressed signatures from one tick. Only pipelines with `investigation.auto` start investigations
    * on their own; the others just show the errors on the board. Those beyond the per-tick limit wait behind the rest.
    */
-  async enqueue(pipelineId: string, sigs: SignatureSummary[]): Promise<string[]> {
+  enqueue(pipelineId: string, sigs: SignatureSummary[]): Promise<string[]> {
+    return this.exclusive(() => this.enqueueNow(pipelineId, sigs))
+  }
+
+  private async enqueueNow(pipelineId: string, sigs: SignatureSummary[]): Promise<string[]> {
     const pipeline = await this.o.pipelines.definition(pipelineId)
     if (!pipeline.investigation?.auto) return []
     const ids: string[] = []
@@ -117,7 +121,11 @@ export class Investigator extends EventEmitter {
   }
 
   /** Engineer asked for an investigation from the board. Returns the run that covers it. */
-  async investigate(signatureId: string): Promise<string> {
+  investigate(signatureId: string): Promise<string> {
+    return this.exclusive(() => this.investigateNow(signatureId))
+  }
+
+  private async investigateNow(signatureId: string): Promise<string> {
     const open = await this.o.runs.latestForSignature(signatureId)
     if (open && OPEN.includes(open.status)) return open.id
     const sig = await this.o.signatures.get(signatureId)
@@ -232,12 +240,25 @@ export class Investigator extends EventEmitter {
       signatureId,
       priority
     })
-    await this.o.signatures.setStatus(signatureId, 'investigating')
+    await this.o.signatures.markInvestigating(signatureId)
     return id
   }
 
   private pump(): void {
     this.serial(() => this.drain())
+  }
+
+  /**
+   * Runs work in the same queue as the rest, so the check for an open run and the run it creates cannot interleave
+   * with another call (two quick clicks on Investigate, or a click racing a tick). Errors go to the caller.
+   */
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.chain.then(work)
+    this.chain = result.then(
+      () => undefined,
+      () => undefined
+    )
+    return result
   }
 
   private serial(work: () => Promise<void>): void {
@@ -264,6 +285,7 @@ export class Investigator extends EventEmitter {
         pipeline: await this.o.pipelines.definition(run.pipelineId),
         catalog: this.o.catalog(),
         signature,
+        regression: (await this.o.signatures.statusBeforeInvestigation(run.signatureId)) === 'regression',
         samples: await this.o.signatures.samples(run.signatureId),
         appRoot: this.o.appRoot
       })
@@ -281,7 +303,7 @@ export class Investigator extends EventEmitter {
     if (!sig) return
 
     if (run.status === 'running' && (sig.status === 'new' || sig.status === 'regression')) {
-      await this.o.signatures.setStatus(sig.id, 'investigating')
+      await this.o.signatures.markInvestigating(sig.id)
       this.emit('signatures-changed')
     } else if (run.status === 'completed') {
       const ending = `${run.id}@${run.endedAt}`
@@ -313,12 +335,9 @@ export class Investigator extends EventEmitter {
     }
   }
 
-  /** The investigation ended without a verdict: the signature can be investigated again. */
+  /** The investigation ended without a verdict: the signature gets its earlier status back and can be investigated again. */
   private async release(signatureId: string): Promise<void> {
-    const sig = await this.o.signatures.get(signatureId)
-    if (sig?.status !== 'investigating') return
-    await this.o.signatures.setStatus(signatureId, 'new')
-    this.emit('signatures-changed')
+    if (await this.o.signatures.releaseInvestigation(signatureId)) this.emit('signatures-changed')
   }
 
   private rateLimited(m: RateLimitMessage): void {

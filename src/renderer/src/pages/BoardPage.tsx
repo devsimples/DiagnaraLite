@@ -234,12 +234,16 @@ function SignatureCard({ signature: s, onOpen }: { signature: SignatureSummary; 
 function SignatureDrawer({ signature: s, onClose, onOpenRun }: { signature: SignatureSummary; onClose: () => void; onOpenRun: (runId: string) => void }) {
   const [samples, setSamples] = useState<LogEvent[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
   const investigate = async () => {
     setError(null)
+    setStarting(true)
     try {
       onOpenRun(await window.lite.signatures.investigate(s.id))
     } catch (e) {
       setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+    } finally {
+      setStarting(false)
     }
   }
   useEffect(() => {
@@ -278,7 +282,7 @@ function SignatureDrawer({ signature: s, onClose, onOpenRun }: { signature: Sign
             </ActionButton>
           )}
           {s.status !== 'investigating' && (
-            <ActionButton onClick={() => void investigate()}>
+            <ActionButton onClick={() => void investigate()} disabled={starting}>
               <Microscope className="size-3.5" /> {s.verdict ? 'Investigate again' : 'Investigate'}
             </ActionButton>
           )}
@@ -326,9 +330,13 @@ function Fact({ label, value }: { label: string; value: string }) {
   )
 }
 
-function ActionButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+function ActionButton({ onClick, disabled, children }: { onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} className="inline-flex items-center gap-1.5 rounded-md border border-line bg-card px-3 py-1.5 text-sm text-ink-soft shadow-card hover:bg-surface">
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="inline-flex items-center gap-1.5 rounded-md border border-line bg-card px-3 py-1.5 text-sm text-ink-soft shadow-card hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+    >
       {children}
     </button>
   )

@@ -131,6 +131,37 @@ describe('RunEngine', () => {
     expect(launcher.last.inputEnded).toBe(true)
   })
 
+  it('resumes in a new process a message sent after the idle time closed stdin but before the process exited', async () => {
+    engine = new RunEngine(repo, launcher, { defaultCwd: '/tmp', idleCloseMs: 10 })
+    const run = await engine.startChat({ prompt: 'x' })
+    const first = launcher.last
+    first.emit({ type: 'system', subtype: 'init', model: 'm', cwd: '/tmp', claude_code_version: '2', mcp_servers: [] })
+    first.emit(result())
+    first.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await new Promise((r) => setTimeout(r, 40))
+    expect(first.inputEnded).toBe(true)
+
+    const sending = engine.send(run.id, 'still there?')
+    first.exit(0)
+    await sending
+    await engine.settle()
+
+    expect(first.sent).toEqual(['x'])
+    expect(launcher.launched).toHaveLength(2)
+    expect(launcher.last.spec).toMatchObject({ mode: 'resume', sessionId: run.id })
+    expect(launcher.last.sent).toEqual(['still there?'])
+    expect(await repo.get(run.id)).toMatchObject({ status: 'running', error: null })
+  })
+
+  it('leaves a run that was mid-turn on quit for the next start to mark interrupted, not failed', async () => {
+    const run = await engine.startChat({ prompt: 'x' })
+    engine.shutdown()
+    await engine.settle()
+    expect(await repo.get(run.id)).toMatchObject({ status: 'running', error: null })
+    await repo.interruptOrphans()
+    expect(await repo.get(run.id)).toMatchObject({ status: 'interrupted', error: null })
+  })
+
   it('reports liveness in run summaries and emits updates', async () => {
     const updates: string[] = []
     engine.on('run-updated', (r: { status: string }) => updates.push(r.status))

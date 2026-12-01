@@ -152,15 +152,42 @@ export class SignatureStore {
   async setStatus(id: string, status: SignatureStatus): Promise<void> {
     await this.orm
       .update(signatures)
-      .set({ status, ...(status === 'resolved' ? { resolvedAt: new Date() } : {}) })
+      .set({ status, statusBeforeInvestigation: null, ...(status === 'resolved' ? { resolvedAt: new Date() } : {}) })
       .where(eq(signatures.id, id))
+  }
+
+  /** An investigation took the signature. The status it had, such as `regression`, is kept for the prompt and for release. */
+  async markInvestigating(id: string): Promise<void> {
+    await this.orm
+      .update(signatures)
+      .set({
+        status: 'investigating',
+        statusBeforeInvestigation: sql`case when ${signatures.status} = 'investigating' then ${signatures.statusBeforeInvestigation} else ${signatures.status} end`
+      })
+      .where(eq(signatures.id, id))
+  }
+
+  /** The status the signature had before its current investigation, or null when it is not being investigated. */
+  async statusBeforeInvestigation(id: string): Promise<SignatureStatus | null> {
+    const [row] = await this.orm.select({ status: signatures.status, before: signatures.statusBeforeInvestigation }).from(signatures).where(eq(signatures.id, id))
+    return row?.status === 'investigating' ? ((row.before as SignatureStatus | null) ?? null) : null
+  }
+
+  /** The investigation ended without a verdict: the signature gets back the status it had before. Returns false when it was not being investigated. */
+  async releaseInvestigation(id: string): Promise<boolean> {
+    const rows = await this.orm
+      .update(signatures)
+      .set({ status: sql`coalesce(${signatures.statusBeforeInvestigation}, 'new')`, statusBeforeInvestigation: null })
+      .where(and(eq(signatures.id, id), eq(signatures.status, 'investigating')))
+      .returning({ id: signatures.id })
+    return rows.length > 0
   }
 
   /** Signatures left in `investigating` without an open run, for example after the app closed mid-run. Returns how many. */
   async releaseOrphanedInvestigations(): Promise<number> {
     const rows = await this.orm
       .update(signatures)
-      .set({ status: 'new' })
+      .set({ status: sql`coalesce(${signatures.statusBeforeInvestigation}, 'new')`, statusBeforeInvestigation: null })
       .where(
         and(
           eq(signatures.status, 'investigating'),
@@ -172,12 +199,12 @@ export class SignatureStore {
   }
 
   async setVerdict(id: string, verdict: Verdict, status: SignatureStatus): Promise<void> {
-    await this.orm.update(signatures).set({ verdict, status }).where(eq(signatures.id, id))
+    await this.orm.update(signatures).set({ verdict, status, statusBeforeInvestigation: null }).where(eq(signatures.id, id))
   }
 
   /** Called by the link_ticket tool once the ticket really exists (spec D4). */
   async linkTicket(id: string, key: string, url: string | null): Promise<void> {
-    await this.orm.update(signatures).set({ jiraKey: key, jiraUrl: url, status: 'ticketed' }).where(eq(signatures.id, id))
+    await this.orm.update(signatures).set({ jiraKey: key, jiraUrl: url, status: 'ticketed', statusBeforeInvestigation: null }).where(eq(signatures.id, id))
   }
 
   /** Status of the signatures that already exist, by fingerprint. Reads only: the dry run uses it to tell new from known. */

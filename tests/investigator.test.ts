@@ -79,6 +79,16 @@ const newSignatures = async (pipelineId: string, n: number): Promise<SignatureSu
   return (await signatures.ingest(pipelineId, groups, { baseline: false })).created
 }
 
+/** A signature that was resolved and then seen again by the poll. */
+const newRegression = async (pipelineId: string): Promise<SignatureSummary> => {
+  const [sig] = await newSignatures(pipelineId, 1)
+  await signatures.setStatus(sig!.id, 'resolved')
+  const again = { fingerprint: sig!.fingerprint, normalizedMessage: sig!.normalizedMessage, service: 'aaa', env: 'prod', errorKind: 'Boom', events: [ev(`again-${sig!.id}`)] }
+  const [regression] = (await signatures.ingest(pipelineId, [again], { baseline: false })).regressions
+  expect(regression?.status).toBe('regression')
+  return regression!
+}
+
 const verdictOutput = (verdict = 'bug') => ({
   verdict, duplicate_of_signature_id: null, severity: 'medium', title: 'Boom in aaa', summary: 's', root_cause_hypothesis: 'r',
   confidence: 0.6, evidence: [], suggested_fix: null, ticket_body_markdown: 'b', ticket: { action: 'none', key: null }
@@ -159,6 +169,24 @@ describe('Investigator', () => {
     expect((await signatures.get(sig!.id))?.status).toBe('new')
   })
 
+  it('tells the investigation that a regression came back after being resolved', async () => {
+    const pipelineId = await newPipeline()
+    const regression = await newRegression(pipelineId)
+    await investigator.enqueue(pipelineId, [regression])
+    await settle()
+    expect(launcher.last.sent[0]).toContain('## Error that came back after being marked resolved')
+  })
+
+  it('keeps a regression marked as one when its investigation fails', async () => {
+    const pipelineId = await newPipeline()
+    const regression = await newRegression(pipelineId)
+    await investigator.enqueue(pipelineId, [regression])
+    await settle()
+    launcher.last.exit(1, null, 'boom')
+    await settle()
+    expect((await signatures.get(regression.id))?.status).toBe('regression')
+  })
+
   it('runs at most maxConcurrent investigations and starts the next when one finishes', async () => {
     make(1)
     const pipelineId = await newPipeline()
@@ -210,6 +238,15 @@ describe('Investigator', () => {
     expect(launcher.launched).toHaveLength(0)
     expect(await runs.latestForSignature(sig!.id)).toMatchObject({ status: 'failed', error: "workspace: 'aaa' is not in catalog.yaml" })
     expect((await signatures.get(sig!.id))?.status).toBe('new')
+  })
+
+  it('opens one investigation when the engineer clicks Investigate twice at once', async () => {
+    const pipelineId = await newPipeline(manualInvestigation)
+    const [sig] = await newSignatures(pipelineId, 1)
+    const [first, second] = await Promise.all([investigator.investigate(sig!.id), investigator.investigate(sig!.id)])
+    await settle()
+    expect(second).toBe(first)
+    expect(launcher.launched).toHaveLength(1)
   })
 
   it('investigates a signature on demand', async () => {
