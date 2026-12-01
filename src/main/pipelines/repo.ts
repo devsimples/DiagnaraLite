@@ -10,6 +10,8 @@ export interface SourceCursor {
   lastTs: string
   /** Event ids already read inside the overlap window. */
   seenIds: string[]
+  /** The last read was cut by the page budget: the next one starts exactly at lastTs, without overlap. */
+  exact?: boolean
   /** Set once the baseline window was recorded. */
   baselineDoneAt?: string
 }

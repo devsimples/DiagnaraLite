@@ -40,7 +40,9 @@ export const signatures = pgTable('signatures', {
   verdict: jsonb('verdict'),
   jiraKey: text('jira_key'),
   jiraUrl: text('jira_url'),
-  resolvedAt: timestamp('resolved_at', { withTimezone: true })
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  /** Status the signature had when an investigation took it, such as `regression`. Restored when the investigation ends without a verdict. */
+  statusBeforeInvestigation: text('status_before_investigation')
 })
 
 export const signatureHits = pgTable(

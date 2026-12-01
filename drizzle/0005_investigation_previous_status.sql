@@ -1,0 +1,1 @@
+ALTER TABLE "signatures" ADD COLUMN "status_before_investigation" text;

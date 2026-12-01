@@ -106,7 +106,8 @@ export class PipelineService extends EventEmitter {
     this.scheduler = new Scheduler({
       now: () => new Date(),
       listActive: async () => (await this.repo.listActive()).map((a) => ({ id: a.id, intervalMs: a.pipeline.source.intervalMs })),
-      runTick: (id) => this.runTick(id)
+      runTick: (id) => this.runTick(id),
+      onError: (error) => console.error('[scheduler]', error instanceof Error ? error.message : error)
     })
   }
 

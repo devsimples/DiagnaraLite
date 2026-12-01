@@ -10,6 +10,8 @@ export interface InvestigationInput {
   catalog: Catalog
   signature: SignatureSummary
   samples: LogEvent[]
+  /** The error came back after being resolved. The signature itself is already `investigating` by then. */
+  regression?: boolean
   /** cwd when the pipeline has no workspace. */
   appRoot: string
 }
@@ -60,7 +62,7 @@ export function buildInvestigationLaunch(input: InvestigationInput): Investigati
   return { ok: true, cwd, spec, prompt: investigationPrompt(input, access) }
 }
 
-function investigationPrompt({ pipeline, signature, samples }: InvestigationInput, access: ResolvedAccess): string {
+function investigationPrompt({ pipeline, signature, samples, regression }: InvestigationInput, access: ResolvedAccess): string {
   const s = signature
   const facts = [
     `- Service: ${s.service ?? 'unknown'}`,
@@ -83,7 +85,7 @@ function investigationPrompt({ pipeline, signature, samples }: InvestigationInpu
   return [
     pipeline.investigation?.prompt.trim() ?? '',
     '',
-    s.status === 'regression' ? '## Error that came back after being marked resolved' : '## New error',
+    (regression ?? s.status === 'regression') ? '## Error that came back after being marked resolved' : '## New error',
     '',
     ...facts,
     '',

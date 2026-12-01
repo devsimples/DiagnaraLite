@@ -44,6 +44,8 @@ interface LiveRun {
   seq: number
   chain: Promise<void>
   idleTimer?: NodeJS.Timeout
+  /** Stdin was closed after the idle time. The process is on its way out and takes no more messages. */
+  closing: boolean
   interruptedByUser: boolean
   requiresStructuredOutput: boolean
   waitingHuman: boolean
@@ -93,6 +95,8 @@ export interface RunEventMessage {
 export class RunEngine extends EventEmitter {
   private readonly live = new Map<string, LiveRun>()
   private readonly pending = new Set<Promise<void>>()
+  /** Set on app quit: the processes exit because Lite closes, so their runs are not failures. */
+  private shuttingDown = false
   private active: ActiveProvider
 
   constructor(
@@ -167,7 +171,12 @@ export class RunEngine extends EventEmitter {
   }
 
   async send(runId: string, text: string): Promise<void> {
-    const live = this.live.get(runId)
+    let live = this.live.get(runId)
+    if (live?.closing) {
+      // Its stdin is closed, so the message would be lost. Wait for the exit and resume in a new process.
+      await live.exited
+      live = undefined
+    }
     const run = await this.repo.get(runId)
     if (!run) throw new Error(`run not found: ${runId}`)
     this.assertWritable(run)
@@ -293,6 +302,7 @@ export class RunEngine extends EventEmitter {
 
   /** Stops every process on app quit. Their runs become `interrupted` on the next start. */
   shutdown(): void {
+    this.shuttingDown = true
     for (const live of this.live.values()) {
       clearTimeout(live.idleTimer)
       live.process.kill()
@@ -310,6 +320,7 @@ export class RunEngine extends EventEmitter {
       status,
       seq: firstSeq - 1,
       chain: Promise.resolve(),
+      closing: false,
       interruptedByUser: false,
       requiresStructuredOutput: spec.jsonSchema !== undefined,
       waitingHuman: false,
@@ -340,7 +351,10 @@ export class RunEngine extends EventEmitter {
       case 'session_state':
         clearTimeout(live.idleTimer)
         if (signal.state === 'idle') {
-          live.idleTimer = setTimeout(() => live.process.endInput(), this.options.idleCloseMs)
+          live.idleTimer = setTimeout(() => {
+            live.closing = true
+            live.process.endInput()
+          }, this.options.idleCloseMs)
         }
         break
       case 'rate_limit':
@@ -373,6 +387,8 @@ export class RunEngine extends EventEmitter {
     this.enqueue(live, async () => {
       if (this.live.get(runId) === live) this.live.delete(runId)
       live.markExited()
+      // On quit the status stays as it is: interruptOrphans marks runs left in `running` as interrupted on the next start.
+      if (this.shuttingDown) return
       if (live.status === 'running') {
         const event: RunTransition = live.interruptedByUser ? 'cancelled' : 'process_failed'
         const error = live.interruptedByUser ? null : describeExit(info, live.provider)

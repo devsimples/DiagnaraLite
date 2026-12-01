@@ -3,6 +3,8 @@ export interface SchedulerDeps {
   listActive(): Promise<{ id: string; intervalMs: number }[]>
   /** One tick of one pipeline. Errors are the caller's to record; the scheduler keeps going. */
   runTick(pipelineId: string): Promise<void>
+  /** A check that could not run, for example while the database is down. The next check tries again. */
+  onError?(error: unknown): void
 }
 
 export interface SchedulerOptions {
@@ -41,7 +43,14 @@ export class Scheduler {
   async check(): Promise<void> {
     const now = this.deps.now().getTime()
     if (now < this.settleUntil) return
-    for (const { id, intervalMs } of await this.deps.listActive()) {
+    let active: { id: string; intervalMs: number }[]
+    try {
+      active = await this.deps.listActive()
+    } catch (error) {
+      this.deps.onError?.(error)
+      return
+    }
+    for (const { id, intervalMs } of active) {
       const last = this.lastRun.get(id)
       if (last !== undefined && now - last < intervalMs) continue
       this.launch(id, now)

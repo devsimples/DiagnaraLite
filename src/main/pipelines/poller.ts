@@ -43,6 +43,13 @@ export function group(events: LogEvent[], pipeline: Pipeline): SignatureGroup[] 
   return [...groups.values()]
 }
 
+/** Where the next read starts: the end of the last window, minus the overlap unless that read was truncated. */
+function windowStart(cursor: SourceCursor | null, now: Date, lookbackMs: number): Date {
+  if (!cursor) return new Date(now.getTime() - lookbackMs)
+  const lastTs = new Date(cursor.lastTs).getTime()
+  return new Date(cursor.exact ? lastTs : lastTs - OVERLAP_MS)
+}
+
 /** One procedural poll of a pipeline source, without Claude (spec section 4). */
 export class Poller {
   constructor(
@@ -55,37 +62,45 @@ export class Poller {
     const pipeline = await this.repo.definition(pipelineId)
     const cursor = await this.repo.cursor(pipelineId)
     const tickId = await this.repo.startTick(pipelineId, now)
-
-    const from = cursor ? new Date(new Date(cursor.lastTs).getTime() - OVERLAP_MS) : new Date(now.getTime() - pipeline.source.lookbackMs)
-    let result: PollResult
     try {
-      result = await this.sourceFor(pipeline.source).poll({
-        query: pipeline.source.query,
-        from: from.toISOString(),
-        to: now.toISOString(),
-        pageLimit: PAGE_LIMIT,
-        maxPages: MAX_PAGES
-      })
+      const result = await this.readWindow(pipelineId, pipeline, cursor, now)
+      await this.repo.finishTick(tickId, { eventsFetched: result.eventsFetched, newSignatures: result.created.length })
+      return result
     } catch (error) {
+      // Any failure, in the source or while storing, ends the tick with its error so the screens can show it.
       await this.repo.finishTick(tickId, { eventsFetched: 0, newSignatures: 0, error: error instanceof Error ? error.message : String(error) })
       throw error
     }
+  }
+
+  private async readWindow(pipelineId: string, pipeline: Pipeline, cursor: SourceCursor | null, now: Date): Promise<TickResult> {
+    const from = windowStart(cursor, now, pipeline.source.lookbackMs)
+    const result: PollResult = await this.sourceFor(pipeline.source).poll({
+      query: pipeline.source.query,
+      from: from.toISOString(),
+      to: now.toISOString(),
+      pageLimit: PAGE_LIMIT,
+      maxPages: MAX_PAGES
+    })
 
     const seen = new Set(cursor?.seenIds ?? [])
     const fresh = result.events.filter((e) => !seen.has(e.id))
     const { created, regressions } = await this.store.ingest(pipelineId, group(mergeContinuations(fresh), pipeline), { baseline: false })
 
     const lastEventTs = result.events.reduce((max, e) => Math.max(max, new Date(e.ts).getTime()), 0)
-    const windowEnd = result.truncated && lastEventTs > 0 ? lastEventTs : now.getTime()
-    const keepFrom = windowEnd - OVERLAP_MS
+    // A truncated read goes on from the last event it reached, without overlap. It never ends before the last window
+    // or at the window start, so a burst that fills the page budget cannot pin the cursor in place or move it back.
+    const previousEnd = cursor ? new Date(cursor.lastTs).getTime() : 0
+    const windowEnd = result.truncated ? Math.max(lastEventTs, previousEnd, from.getTime() + 1) : now.getTime()
+    const keepFrom = result.truncated ? windowEnd : windowEnd - OVERLAP_MS
     // The next window starts at keepFrom, so only ids from there on can be read again.
     const seenIds = result.events.filter((e) => new Date(e.ts).getTime() >= keepFrom).map((e) => e.id)
     await this.repo.setCursor(pipelineId, {
       lastTs: new Date(windowEnd).toISOString(),
       seenIds,
+      ...(result.truncated ? { exact: true } : {}),
       ...(cursor?.baselineDoneAt ? { baselineDoneAt: cursor.baselineDoneAt } : {})
     })
-    await this.repo.finishTick(tickId, { eventsFetched: fresh.length, newSignatures: created.length })
     return { eventsFetched: fresh.length, created, regressions }
   }
 

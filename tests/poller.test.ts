@@ -92,12 +92,30 @@ describe('Poller.tick', () => {
     expect(sig?.occurrences).toBe(2)
   })
 
-  it('only moves the window to the last event read when the page budget was exhausted', async () => {
+  it('only moves the window to the last event read when the page budget was exhausted, and goes on from there without overlap', async () => {
     const p = await repo.create(yaml('tick-c'))
     source.next.push({ events: [ev('x', '2026-11-18T10:03:00Z')], truncated: true, warnings: [] })
     await poller.tick(p.id, new Date('2026-11-18T10:10:00Z'))
     await poller.tick(p.id, new Date('2026-11-18T10:12:00Z'))
-    expect(source.calls[1]?.from).toBe(new Date(new Date('2026-11-18T10:03:00Z').getTime() - OVERLAP_MS).toISOString())
+    expect(source.calls[1]?.from).toBe('2026-11-18T10:03:00.000Z')
+  })
+
+  it('keeps moving forward through a burst that fills the page budget with events it already saw', async () => {
+    const p = await repo.create(yaml('tick-burst'))
+    const burst = [ev('b1', '2026-11-18T10:03:00Z'), ev('b2', '2026-11-18T10:03:00Z')]
+    for (let i = 0; i < 4; i++) source.next.push({ events: burst, truncated: true, warnings: [] })
+    for (let i = 0; i < 4; i++) await poller.tick(p.id, new Date('2026-11-18T10:10:00Z'))
+    const starts = source.calls.map((c) => new Date(c.from).getTime())
+    for (let i = 1; i < starts.length; i++) expect(starts[i]).toBeGreaterThan(starts[i - 1]!)
+  })
+
+  it('never moves the window back when a truncated read ends before the last window did', async () => {
+    const p = await repo.create(yaml('tick-back'))
+    await poller.tick(p.id, new Date('2026-11-18T10:10:00Z'))
+    source.next.push({ events: [ev('c1', '2026-11-18T10:08:30Z')], truncated: true, warnings: [] })
+    await poller.tick(p.id, new Date('2026-11-18T10:12:00Z'))
+    await poller.tick(p.id, new Date('2026-11-18T10:14:00Z'))
+    expect(source.calls[2]?.from).toBe('2026-11-18T10:10:00.000Z')
   })
 
   it('records the error on the tick and keeps the cursor when the source fails', async () => {
@@ -107,6 +125,16 @@ describe('Poller.tick', () => {
     const [tick] = await repo.ticks(p.id, 1)
     expect(tick?.error).toMatch(/Sign in/)
     expect(await repo.cursor(p.id)).toBeNull()
+  })
+
+  it('finishes the tick with the error when storing the signatures fails', async () => {
+    const p = await repo.create(yaml('tick-ingest'))
+    const failing = { ingest: async () => Promise.reject(new Error('connection lost')) } as unknown as SignatureStore
+    poller = new Poller(repo, failing, () => source)
+    source.next.push({ events: [ev('i1', '2026-11-18T10:05:00Z')], truncated: false, warnings: [] })
+    await expect(poller.tick(p.id, new Date('2026-11-18T10:10:00Z'))).rejects.toThrow(/connection lost/)
+    const [tick] = await repo.ticks(p.id, 1)
+    expect(tick).toMatchObject({ error: 'connection lost', finishedAt: expect.any(String) })
   })
 })
 

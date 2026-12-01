@@ -80,4 +80,16 @@ describe('Scheduler', () => {
     await t.scheduler.runNow('a')
     expect(t.runs).toEqual(['a', 'a'])
   })
+
+  it('reports a failed check instead of rejecting, for example while the database is down', async () => {
+    const errors: unknown[] = []
+    const scheduler = new Scheduler({
+      now: () => new Date('2026-11-18T10:00:00Z'),
+      listActive: async () => Promise.reject(new Error('connection refused')),
+      runTick: async () => undefined,
+      onError: (error) => errors.push(error)
+    })
+    await expect(scheduler.check()).resolves.toBeUndefined()
+    expect(errors).toEqual([new Error('connection refused')])
+  })
 })
