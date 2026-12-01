@@ -1,0 +1,132 @@
+import { desc, eq } from 'drizzle-orm'
+import type { PipelineStatus, PipelineSummary, TickSummary } from '@shared/pipelines'
+import type { Orm } from '../db/client'
+import { pipelines, ticks } from '../db/schema'
+import { parsePipelineYaml, type Pipeline } from './schema'
+
+/** Where the poller left off, stored in `pipelines.source_cursor`. */
+export interface SourceCursor {
+  /** End of the last window read, ISO. */
+  lastTs: string
+  /** Event ids already read inside the overlap window. */
+  seenIds: string[]
+  /** Set once the baseline window was recorded. */
+  baselineDoneAt?: string
+}
+
+type Row = typeof pipelines.$inferSelect
+type TickRow = typeof ticks.$inferSelect
+
+const toTick = (t: TickRow): TickSummary => ({
+  id: t.id,
+  startedAt: t.startedAt.toISOString(),
+  finishedAt: t.finishedAt?.toISOString() ?? null,
+  eventsFetched: t.eventsFetched,
+  newSignatures: t.newSignatures,
+  error: t.error
+})
+
+export class PipelineValidationError extends Error {
+  constructor(readonly errors: { path: string; message: string }[]) {
+    super(errors.map((e) => `${e.path}: ${e.message}`).join('; '))
+  }
+}
+
+export class PipelineRepository {
+  constructor(private readonly orm: Orm) {}
+
+  async create(yaml: string): Promise<PipelineSummary> {
+    const parsed = this.mustParse(yaml)
+    const [row] = await this.orm.insert(pipelines).values({ name: parsed.name, yaml, status: 'draft' }).returning()
+    return this.summary(row as Row)
+  }
+
+  async update(id: string, yaml: string): Promise<PipelineSummary> {
+    const parsed = this.mustParse(yaml)
+    const [row] = await this.orm.update(pipelines).set({ name: parsed.name, yaml, updatedAt: new Date() }).where(eq(pipelines.id, id)).returning()
+    if (!row) throw new Error(`pipeline not found: ${id}`)
+    return this.summary(row)
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.orm.delete(pipelines).where(eq(pipelines.id, id))
+  }
+
+  async get(id: string): Promise<PipelineSummary | undefined> {
+    const [row] = await this.orm.select().from(pipelines).where(eq(pipelines.id, id))
+    return row ? this.summary(row) : undefined
+  }
+
+  async list(): Promise<PipelineSummary[]> {
+    const rows = await this.orm.select().from(pipelines).orderBy(pipelines.name)
+    return Promise.all(rows.map((r) => this.summary(r)))
+  }
+
+  async listActive(): Promise<{ id: string; pipeline: Pipeline }[]> {
+    const rows = await this.orm.select().from(pipelines).where(eq(pipelines.status, 'active'))
+    return rows.flatMap((r) => {
+      const parsed = parsePipelineYaml(r.yaml)
+      return parsed.ok ? [{ id: r.id, pipeline: parsed.pipeline }] : []
+    })
+  }
+
+  async definition(id: string): Promise<Pipeline> {
+    const [row] = await this.orm.select({ yaml: pipelines.yaml }).from(pipelines).where(eq(pipelines.id, id))
+    if (!row) throw new Error(`pipeline not found: ${id}`)
+    return this.mustParse(row.yaml)
+  }
+
+  async setStatus(id: string, status: PipelineStatus): Promise<void> {
+    await this.orm.update(pipelines).set({ status, updatedAt: new Date() }).where(eq(pipelines.id, id))
+  }
+
+  async cursor(id: string): Promise<SourceCursor | null> {
+    const [row] = await this.orm.select({ cursor: pipelines.sourceCursor }).from(pipelines).where(eq(pipelines.id, id))
+    return (row?.cursor as SourceCursor | null | undefined) ?? null
+  }
+
+  async setCursor(id: string, cursor: SourceCursor): Promise<void> {
+    await this.orm.update(pipelines).set({ sourceCursor: cursor }).where(eq(pipelines.id, id))
+  }
+
+  async startTick(pipelineId: string, startedAt: Date): Promise<string> {
+    const [row] = await this.orm.insert(ticks).values({ pipelineId, startedAt }).returning({ id: ticks.id })
+    return (row as { id: string }).id
+  }
+
+  async finishTick(id: string, result: { eventsFetched: number; newSignatures: number; error?: string }): Promise<void> {
+    await this.orm
+      .update(ticks)
+      .set({ finishedAt: new Date(), eventsFetched: result.eventsFetched, newSignatures: result.newSignatures, error: result.error ?? null })
+      .where(eq(ticks.id, id))
+  }
+
+  async ticks(pipelineId: string, limit: number): Promise<TickSummary[]> {
+    const rows = await this.orm.select().from(ticks).where(eq(ticks.pipelineId, pipelineId)).orderBy(desc(ticks.startedAt)).limit(limit)
+    return rows.map(toTick)
+  }
+
+  private mustParse(yaml: string): Pipeline {
+    const parsed = parsePipelineYaml(yaml)
+    if (!parsed.ok) throw new PipelineValidationError(parsed.errors)
+    return parsed.pipeline
+  }
+
+  private async summary(row: Row): Promise<PipelineSummary> {
+    const parsed = parsePipelineYaml(row.yaml)
+    const [last] = await this.ticks(row.id, 1)
+    return {
+      id: row.id,
+      name: row.name,
+      status: row.status,
+      yaml: row.yaml,
+      description: parsed.ok ? (parsed.pipeline.description ?? null) : null,
+      query: parsed.ok ? parsed.pipeline.source.query : null,
+      connection: parsed.ok ? parsed.pipeline.source.connection : null,
+      intervalMs: parsed.ok ? parsed.pipeline.source.intervalMs : null,
+      lastTick: last ?? null,
+      nextRunAt: null,
+      updatedAt: row.updatedAt.toISOString()
+    }
+  }
+}

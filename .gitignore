@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+out/
+dist/
+coverage/
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Logs and local environment
+*.log
+.env
+.env.*
+
+# Company-specific files of each engineer (see ADR 0010). Never commit them.
+# Company context, loaded by CLAUDE.md (template: CONTEXT.example.md)
+CONTEXT.md
+# Local paths, log sources and MCP servers (template: catalog.example.yaml)
+catalog.yaml
+# Encrypted keys and tokens
+secrets.json
+
+# Local Claude Code settings
+.claude/settings.local.json

@@ -1,0 +1,54 @@
+# Copy to catalog.yaml and adjust. catalog.yaml is local to each engineer and not committed.
+# The names here are what pipelines refer to in `workspace`, `access.repos`, `access.mcp` and `access.profiles`.
+apps:
+  aaa:
+    repo: ~/dev/aaa
+    datadog_service: aaa
+    description: Orders API
+databases:
+  AAA:
+    mcp_server: postgres-aaa
+    tools: [query]
+    description: Main database of the AAA service
+# Tickets go to the local sandbox Jira for now (ADR 0008): pipelines add sandbox-jira to `access.mcp`.
+# Later this becomes the Atlassian MCP.
+ticketing:
+  jira:
+    mcp_server: sandbox-jira
+
+# Where pipelines read logs from (Settings > Log sources adds, tests and removes them).
+# Pipelines point to one with `source.connection`. Keys are stored encrypted on this machine, never here.
+# Polling calls the provider's API directly: it never goes through Claude and never uses the plan.
+log_sources:
+  datadog-us1:
+    provider: datadog
+    site: US1                        # US1, US3, US5, EU1, AP1, AP2, UK1, US1-FED
+    auth: pat                        # pat (personal access token), api_keys (API key + application key) or mcp_oauth; tokens and keys need logs_read_data
+    description: Production logs
+  # newrelic-us:
+  #   provider: newrelic
+  #   region: US                     # US, EU, JP
+  #   account_id: 1234567
+
+# MCP servers available to Lite. Settings > MCP servers adds and removes them.
+# Pipelines use one by listing its key in `access.mcp`; investigations get nothing else.
+# `names` lists every name the same MCP has on this machine (defaults to the key).
+# `tools` limits it to these tool names; without it, every tool of the server is allowed.
+mcp_servers:
+  datadog:
+    names: [datadog, "claude.ai Datadog"]
+    description: Logs, traces, metrics and monitors
+    tools: [search_datadog_logs, analyze_datadog_logs, search_datadog_spans, get_datadog_trace, get_datadog_metric]
+  sandbox-jira:
+    description: Local fake Jira served by Lite
+  postgres-aaa:
+    description: Main database of the AAA service
+    tools: [query]
+
+# Permission rules that are not MCP servers. Pipelines pick profiles in `access.profiles`;
+# profiles with `default: true` apply to every investigation without being listed.
+profiles:
+  git-history:
+    description: Read the git history of the repositories
+    default: true
+    tools: ["Bash(git log:*)", "Bash(git show:*)", "Bash(git blame:*)"]
