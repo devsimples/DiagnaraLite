@@ -38,3 +38,23 @@ export function findOnPath(
   }
   return undefined
 }
+
+/**
+ * Finds the program a provider command names: a path (absolute, or relative to `cwd` when it has a folder in it)
+ * or a bare name looked up on the PATH. On Windows a path without an extension also tries PATHEXT.
+ */
+export function findProgram(
+  command: string,
+  env: NodeJS.ProcessEnv,
+  o: { platform?: NodeJS.Platform; cwd?: string; isExecutable?: (file: string) => boolean } = {}
+): string | undefined {
+  const platform = o.platform ?? process.platform
+  const isExecutable = o.isExecutable ?? isExecutableFile
+  const windows = platform === 'win32'
+  const path = windows ? win32 : posix
+  const hasFolder = windows ? /[\\/]/.test(command) : command.includes('/')
+  if (!hasFolder) return findOnPath(command, env, { platform, isExecutable })
+  const file = path.resolve(o.cwd ?? process.cwd(), command)
+  const candidates = windows && !win32.extname(file) ? [file, ...(env.PATHEXT?.split(';').filter(Boolean) ?? WINDOWS_EXTENSIONS).map((ext) => file + ext)] : [file]
+  return candidates.find((f) => isExecutable(f))
+}

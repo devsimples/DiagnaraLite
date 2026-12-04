@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { app, BrowserWindow, nativeImage, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, dialog, nativeImage, powerMonitor, shell } from 'electron'
 import { Bootstrap } from './app/bootstrap'
 import { appLayout, prepareWorkspace } from './app/layout'
 import { paths } from './config'
@@ -57,7 +57,14 @@ function createWindow(): BrowserWindow {
 }
 
 void app.whenReady().then(() => {
-  prepareWorkspace(layout)
+  try {
+    prepareWorkspace(layout)
+  } catch (error) {
+    // Keep starting: Settings and the Company context screen show what is missing, and the engineer can fix the folder.
+    const detail = error instanceof Error ? error.message : String(error)
+    console.error('[workspace]', detail)
+    dialog.showErrorBox('Diagnara Lite could not prepare its workspace', `${layout.workspaceDir}\n\n${detail}`)
+  }
   // From source the bundle is Electron's, so without this the dock shows the default Electron icon.
   app.dock?.setIcon(nativeImage.createFromPath(paths(layout).icon))
   // Read before Bootstrap, which takes the AI provider from it (story 003).

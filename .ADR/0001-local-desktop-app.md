@@ -21,10 +21,10 @@ It stores pipelines, error signatures, runs, every session event and help reques
 - **Each user builds the app** with `npm run dist` (electron-builder): a `.dmg` on macOS, an NSIS installer on Windows, an AppImage on Linux. There is no developer certificate, so there are no prebuilt releases. macOS builds are signed ad hoc, because Apple Silicon refuses unsigned apps.
 - **Two folders** (`src/main/app/layout.ts`):
   - *Resources*, read-only: `CLAUDE.md`, `prompts/`, `drizzle/`, `docker-compose.yml`, the examples and the icon. Installed, they are `extraResources` outside `app.asar`, because Docker and Claude Code cannot read inside it.
-  - *Workspace*, writable: `CLAUDE.md` (copied from resources on every start), `CONTEXT.md` and `catalog.yaml`. The general chat runs there. Installed, it is `<userData>/workspace`, or `LITE_WORKSPACE_DIR`.
+  - *Workspace*, writable: `CLAUDE.md` and the two examples (copied from resources on every start), `CONTEXT.md` and `catalog.yaml`. If it cannot be prepared, the app still starts and shows an error dialog. The general chat runs there. Installed, it is `<userData>/workspace`, or `LITE_WORKSPACE_DIR`.
   - From source both are the repository, so development works as before.
 - **userData is pinned** to `<appData>/diagnara-lite`, so the source checkout and the installed app share preferences and keys whatever name the installer gives the app.
-- **No macOS-only calls on the main paths.** Programs are found on the PATH in code (`PATHEXT` on Windows) instead of `/usr/bin/which`; the login shell is asked for the PATH only on macOS and Linux; system sounds are macOS-only and stay silent elsewhere.
+- **No macOS-only calls on the main paths.** Programs are found in code (PATH, relative paths, `PATHEXT` on Windows) instead of `/usr/bin/which`; the login shell is asked for the PATH only on macOS and Linux, through `env` so fish works too; system sounds are macOS-only and stay silent elsewhere.
 - `npm run smoke:packaged` opens the build in `dist/` with a throwaway workspace and database.
 
 ## Alternatives considered

@@ -169,7 +169,7 @@ The build has no developer certificate, so the system warns the first time:
 - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **Linux:** no warning, but some distributions need `libfuse2` to run AppImages.
 
-On Windows, install Claude Code with the native installer, so `claude.exe` is on the PATH. The npm package installs `claude.cmd`, which Lite cannot start yet.
+On Windows, install Claude Code with the native installer, so `claude.exe` is on the PATH. The npm package installs `claude.cmd`, which Lite cannot start yet; Settings says so when it finds one.
 
 ### Where the installed app keeps your files
 
@@ -181,7 +181,7 @@ The installed app cannot write inside its own bundle, so your files live in a **
 | Windows | `%APPDATA%\diagnara-lite\workspace` |
 | Linux | `~/.config/diagnara-lite/workspace` |
 
-`CONTEXT.md` and `catalog.yaml` are saved there from the **Company context** screen, and **Settings** shows the folder. Lite refreshes the workspace `CLAUDE.md` on every start, so put your own notes in `CONTEXT.md`. When you run from source, the workspace is the repository folder.
+`CONTEXT.md` and `catalog.yaml` are saved there from the **Company context** screen, and **Settings** shows the folder. Lite refreshes the workspace `CLAUDE.md`, `CONTEXT.example.md` and `catalog.example.yaml` on every start, so put your own notes in `CONTEXT.md`. When you run from source, the workspace is the repository folder.
 
 The installed app and the source checkout share the database, the preferences and the stored keys. Don't run both at the same time, because they use the same ports.
 

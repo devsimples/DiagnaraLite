@@ -24,9 +24,12 @@ export function appLayout(o: { packaged: boolean; appPath: string; resourcesPath
   }
 }
 
-/** Creates the workspace and refreshes its CLAUDE.md, which belongs to Lite. CONTEXT.md and catalog.yaml are left alone. */
+/** Files of the workspace that belong to Lite: CLAUDE.md and the examples it tells the chat to follow. */
+const LITE_WORKSPACE_FILES = ['CLAUDE.md', 'catalog.example.yaml', 'CONTEXT.example.md']
+
+/** Creates the workspace and refreshes the files that belong to Lite. CONTEXT.md and catalog.yaml are left alone. */
 export function prepareWorkspace(layout: Pick<AppLayout, 'resourcesDir' | 'workspaceDir'>): void {
   if (resolve(layout.resourcesDir) === resolve(layout.workspaceDir)) return
   mkdirSync(layout.workspaceDir, { recursive: true })
-  copyFileSync(join(layout.resourcesDir, 'CLAUDE.md'), join(layout.workspaceDir, 'CLAUDE.md'))
+  for (const file of LITE_WORKSPACE_FILES) copyFileSync(join(layout.resourcesDir, file), join(layout.workspaceDir, file))
 }

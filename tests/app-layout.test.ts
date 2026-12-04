@@ -70,6 +70,8 @@ describe('prepareWorkspace', () => {
     const resourcesDir = join(root, 'res')
     mkdirSync(resourcesDir)
     writeFileSync(join(resourcesDir, 'CLAUDE.md'), '# Lite v2\n@CONTEXT.md\n')
+    writeFileSync(join(resourcesDir, 'catalog.example.yaml'), 'apps: {}\n')
+    writeFileSync(join(resourcesDir, 'CONTEXT.example.md'), '# Company context\n')
     return { resourcesDir, workspaceDir: join(root, 'work') }
   }
 
@@ -77,6 +79,13 @@ describe('prepareWorkspace', () => {
     const layout = setup()
     prepareWorkspace(layout)
     expect(readFileSync(join(layout.workspaceDir, 'CLAUDE.md'), 'utf8')).toBe('# Lite v2\n@CONTEXT.md\n')
+  })
+
+  it('copies the examples CLAUDE.md points to, so the chat can follow them', () => {
+    const layout = setup()
+    prepareWorkspace(layout)
+    expect(readFileSync(join(layout.workspaceDir, 'catalog.example.yaml'), 'utf8')).toBe('apps: {}\n')
+    expect(readFileSync(join(layout.workspaceDir, 'CONTEXT.example.md'), 'utf8')).toBe('# Company context\n')
   })
 
   it('replaces an older CLAUDE.md but never touches the engineer files', () => {

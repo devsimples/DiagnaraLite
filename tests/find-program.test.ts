@@ -31,3 +31,22 @@ describe('findOnPath', () => {
     expect(findOnPath('claude', { PATH: '::/bin' }, { platform: 'linux', isExecutable: only('/bin/claude') })).toBe('/bin/claude')
   })
 })
+
+describe('findProgram', () => {
+  it('resolves a relative path with a folder against the current folder instead of the PATH', async () => {
+    const { findProgram } = await import('../src/main/system/find-program')
+    const o = { platform: 'darwin' as const, cwd: '/home/me/project', isExecutable: only('/home/me/project/node_modules/.bin/claude') }
+    expect(findProgram('node_modules/.bin/claude', { PATH: '/usr/bin' }, o)).toBe('/home/me/project/node_modules/.bin/claude')
+  })
+
+  it('tries the PATHEXT extensions for a Windows absolute path without one', async () => {
+    const { findProgram } = await import('../src/main/system/find-program')
+    const o = { platform: 'win32' as const, cwd: 'C:\\', isExecutable: onlyOnWindows('C:\\tools\\claude.exe') }
+    expect(findProgram('C:\\tools\\claude', { PATHEXT: '.EXE' }, o)).toBe('C:\\tools\\claude.EXE')
+  })
+
+  it('walks the PATH for a bare name', async () => {
+    const { findProgram } = await import('../src/main/system/find-program')
+    expect(findProgram('claude', { PATH: '/bin' }, { platform: 'linux', cwd: '/x', isExecutable: only('/bin/claude') })).toBe('/bin/claude')
+  })
+})

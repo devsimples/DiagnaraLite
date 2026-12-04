@@ -39,6 +39,7 @@ try {
   check(status.appRoot === workspace, `the workspace is the writable folder (${status.appRoot})`)
   const claudeMd = join(workspace, 'CLAUDE.md')
   check(existsSync(claudeMd) && readFileSync(claudeMd, 'utf8') === readFileSync(join(APP_DIR, 'CLAUDE.md'), 'utf8'), 'CLAUDE.md was copied to the workspace')
+  check(['catalog.example.yaml', 'CONTEXT.example.md'].every((f) => existsSync(join(workspace, f))), 'the examples CLAUDE.md refers to are in the workspace')
 
   const context = await page.evaluate(() => window.lite.context.get('context'))
   check(!context.exists && context.content.includes('## Applications'), 'without CONTEXT.md the editor starts from the bundled example')
