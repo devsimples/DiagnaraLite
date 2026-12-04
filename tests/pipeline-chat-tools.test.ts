@@ -3,6 +3,14 @@ import type { RunKind } from '@shared/runs'
 import { PipelineChatTools, type PipelineChatService } from '../src/main/pipelines/chat-tools'
 
 const summary = { id: 'p1', name: 'aaa-errors', status: 'draft' as const }
+const fleet = [
+  summary,
+  { id: 'a1', name: 'orders-errors', status: 'active' },
+  { id: 'a2', name: 'checkout-weekly', status: 'active' },
+  { id: 's1', name: 'billing-errors', status: 'paused' },
+  { id: 's2', name: 'broken-source', status: 'paused' },
+  { id: 'e1', name: 'failing-poll', status: 'error' }
+]
 const calls: unknown[][] = []
 const service: PipelineChatService = {
   chatCatalog: async () => ({ logSources: [] }) as never,
@@ -17,7 +25,7 @@ const service: PipelineChatService = {
     return { ...summary, status: 'paused' } as never
   },
   review: async () => ({ pipeline: summary, lines: ['Reads logs from datadog-us1'], problems: [], dryRun: null }) as never,
-  list: async () => [summary] as never,
+  list: async () => fleet as never,
   dryRun: async (id, lookbackMs) => {
     calls.push(['dryRun', id, lookbackMs])
     return { newSignatures: 2 } as never
@@ -26,6 +34,13 @@ const service: PipelineChatService = {
     calls.push(['runNow', id])
   },
   isActive: async () => true,
+  pause: async (id) => {
+    calls.push(['pause', id])
+  },
+  activate: async (id) => {
+    if (id === 's2') throw new Error("source.connection: 'gone' is not a log source")
+    calls.push(['activate', id])
+  },
   kindOf: async (id) => (id.startsWith('r') ? 'review' : 'log'),
   reviewDryRun: async (id) => {
     calls.push(['reviewDryRun', id])
@@ -77,5 +92,47 @@ describe('PipelineChatTools', () => {
 
   it('refuses pipeline tools inside a review session too', async () => {
     await expect(tools.list('rev')).rejects.toThrow(/only in the general chat/)
+  })
+
+  it('pauses active pipelines and reports the others as skipped, with the reason', async () => {
+    calls.length = 0
+    const r = await tools.pause('chat', ['a1', 'a2', 's1', 'p1', 'e1', 'nope'])
+    expect(calls).toEqual([
+      ['pause', 'a1'],
+      ['pause', 'a2']
+    ])
+    expect(r.paused).toEqual([
+      { id: 'a1', name: 'orders-errors' },
+      { id: 'a2', name: 'checkout-weekly' }
+    ])
+    expect(r.skipped).toEqual([
+      { id: 's1', name: 'billing-errors', reason: 'already paused' },
+      { id: 'p1', name: 'aaa-errors', reason: 'draft: never activated, nothing to pause' },
+      { id: 'e1', name: 'failing-poll', reason: 'not running (error): nothing to pause' },
+      { id: 'nope', reason: 'pipeline not found' }
+    ])
+  })
+
+  it('starts paused and failed pipelines, but never a draft: drafts are activated in the review card', async () => {
+    calls.length = 0
+    const r = await tools.start('chat', ['s1', 'e1', 'a1', 'p1', 's2'])
+    expect(calls).toEqual([
+      ['activate', 's1'],
+      ['activate', 'e1']
+    ])
+    expect(r.started).toEqual([
+      { id: 's1', name: 'billing-errors' },
+      { id: 'e1', name: 'failing-poll' }
+    ])
+    expect(r.skipped).toEqual([
+      { id: 'a1', name: 'orders-errors', reason: 'already active' },
+      { id: 'p1', name: 'aaa-errors', reason: 'draft: the engineer activates it in the review card' },
+      { id: 's2', name: 'broken-source', reason: "source.connection: 'gone' is not a log source" }
+    ])
+  })
+
+  it('refuses pause and start outside the general chat', async () => {
+    await expect(tools.pause('inv', ['a1'])).rejects.toThrow(/only in the general chat/)
+    await expect(tools.start('rev', ['s1'])).rejects.toThrow(/only in the general chat/)
   })
 })

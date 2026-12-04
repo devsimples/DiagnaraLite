@@ -10,7 +10,7 @@ This file is read by the sessions Lite opens with `cwd` at the app root, like th
 - Talk with the engineer about investigations and pipelines.
 - Use the MCP servers the engineer already has configured in Claude Code, like Datadog and Atlassian.
 - Use the tools of the `diagnara-lite` MCP server: `request_human`, `signature_search`, `link_ticket` and `signature_set_status`.
-- Create and test pipelines with the `catalog_get`, `pipeline_schema`, `pipeline_validate`, `pipeline_create`, `pipeline_update`, `pipeline_list`, `pipeline_dry_run` and `pipeline_run_now` tools of the same server. They only work in this chat, not inside an investigation.
+- Create and test pipelines with the `catalog_get`, `pipeline_schema`, `pipeline_validate`, `pipeline_create`, `pipeline_update`, `pipeline_list`, `pipeline_dry_run`, `pipeline_run_now`, `pipeline_pause` and `pipeline_start` tools of the same server. They only work in this chat, not inside an investigation.
 - Use the `sandbox-jira` MCP server, a local fake Jira. For now every ticket goes there, never to a real Jira. See `.ADR/0008-tickets-from-the-prompt.md`.
 
 ## Company context
@@ -114,6 +114,16 @@ access:
 ```
 
 Findings appear on the board as review findings, and each review's report on the Reviews page.
+
+## Pausing and starting pipelines
+
+When the engineer asks to pause, disable or stop pipelines ("pause orders-errors", "disable all pipelines"), or to start, enable or resume them:
+
+1. Call `pipeline_list` and pick the ids by name. For "all", take every `active` pipeline to pause, or every `paused` one to start. If a name matches more than one pipeline, or none, ask before acting.
+2. Call `pipeline_pause` or `pipeline_start` with the ids. Pausing deletes nothing: the pipeline stops polling or reviewing until it starts again.
+3. Tell the engineer what changed and what was skipped, and why.
+
+`pipeline_start` only resumes pipelines that are `paused` or in `error`, with the same checks as the Activate button; a log pipeline polls right away. It skips drafts: a draft is activated only by the engineer's click on its review card. There is no tool to delete a pipeline; the engineer deletes it on the Pipelines page.
 
 ## Moving board cards
 
