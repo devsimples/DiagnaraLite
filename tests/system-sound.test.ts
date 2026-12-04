@@ -12,17 +12,27 @@ function soundsDir(): string {
 
 describe('system sounds', () => {
   it('lists the .aiff sounds by name, sorted', () => {
-    expect(listSystemSounds(soundsDir())).toEqual(['Glass', 'Ping'])
+    expect(listSystemSounds(soundsDir(), 'darwin')).toEqual(['Glass', 'Ping'])
   })
 
   it('lists nothing when the folder does not exist', () => {
-    expect(listSystemSounds(join(tmpdir(), 'no-such-lite-folder'))).toEqual([])
+    expect(listSystemSounds(join(tmpdir(), 'no-such-lite-folder'), 'darwin')).toEqual([])
   })
 
   it('resolves only sounds that exist in the folder', () => {
     const dir = soundsDir()
-    expect(soundFile('Ping', dir)).toBe(join(dir, 'Ping.aiff'))
-    expect(soundFile('Nope', dir)).toBeUndefined()
-    expect(soundFile('../Ping', dir)).toBeUndefined()
+    expect(soundFile('Ping', dir, 'darwin')).toBe(join(dir, 'Ping.aiff'))
+    expect(soundFile('Nope', dir, 'darwin')).toBeUndefined()
+    expect(soundFile('../Ping', dir, 'darwin')).toBeUndefined()
+  })
+})
+
+describe('system sounds outside macOS', () => {
+  it('lists none and plays nothing quietly, since only macOS ships them', async () => {
+    const { playSystemSound } = await import('../src/main/notify/system-sound')
+    expect(listSystemSounds(soundsDir(), 'linux')).toEqual([])
+    const errors: Error[] = []
+    playSystemSound('Ping', (e) => errors.push(e), 'win32')
+    expect(errors).toEqual([])
   })
 })

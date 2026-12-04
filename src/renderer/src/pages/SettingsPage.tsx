@@ -284,7 +284,8 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message.replace(/^Erro
 /** One switch for every pipeline: a sound when an error Lite has never seen shows up. */
 function ErrorSoundSettings() {
   const [prefs, setPrefs] = useState<Preferences['errorSound'] | null>(null)
-  const [sounds, setSounds] = useState<string[]>([])
+  /** Null until loaded. Empty on systems without built-in sounds (only macOS has them for now). */
+  const [sounds, setSounds] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -301,7 +302,16 @@ function ErrorSoundSettings() {
     }
   }
 
-  if (!prefs) return null
+  if (!prefs || !sounds) return null
+  if (sounds.length === 0)
+    return (
+      <div>
+        <h2 className="mb-2 text-sm font-medium text-muted">Alerts</h2>
+        <div className="rounded-lg border border-line bg-card px-4 py-3 text-sm text-muted shadow-card">
+          The sound for new errors uses the system sounds of macOS, so it is not available on this system yet. Notifications still show up.
+        </div>
+      </div>
+    )
   return (
     <div>
       <h2 className="mb-2 text-sm font-medium text-muted">Alerts</h2>
@@ -409,7 +419,7 @@ function SystemSection({ status, onOpenSources }: { status: SystemStatus; onOpen
           </tbody>
         </table>
       </div>
-      <div className="font-mono text-[11px] text-faint">app folder: {status.appRoot}</div>
+      <div className="font-mono text-[11px] text-faint">workspace folder: {status.appRoot}</div>
     </div>
   )
 }

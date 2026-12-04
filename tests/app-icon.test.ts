@@ -8,7 +8,7 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 
 describe('app icon', () => {
   it('points at a PNG shipped in resources/', () => {
-    const icon = paths(appRoot).icon
+    const icon = paths({ resourcesDir: appRoot, workspaceDir: appRoot }).icon
     expect(icon).toBe(resolve(appRoot, 'resources/icon.png'))
     expect(existsSync(icon)).toBe(true)
     expect(readFileSync(icon).subarray(0, 8)).toEqual(PNG_SIGNATURE)

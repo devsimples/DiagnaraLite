@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-8143ec"></a>
-  <img alt="Platform: macOS" src="https://img.shields.io/badge/platform-macOS-121721">
+  <img alt="Platforms: macOS, Windows, Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-121721">
 </p>
 
 ---
@@ -24,7 +24,7 @@ Diagnara Lite does that watching for you. It runs on your machine, uses the Clau
 - **It proposes fixes.** The verdict comes back with the probable cause, evidence and a suggested fix, ready to become a ticket.
 - **No duplicate tickets.** Before filing, Claude searches the known signatures and the tracker, and comments on the existing ticket instead of opening a new one.
 - **Pipelines are created by chatting.** Ask for "a pipeline that watches orders-api in production and opens a ticket when it finds a bug". Claude sets it up, tests it against real logs, and shows you the permissions it needs before you activate it.
-- **It's built to stay open for hours.** You get a bug board, macOS notifications and a menu bar icon.
+- **It's built to stay open for hours.** You get a bug board, desktop notifications and an alert sound for new errors.
 
 ## How it works
 
@@ -94,12 +94,23 @@ An investigation can use only the MCP servers its pipeline allows, chosen from t
 
 ## Requirements
 
-- macOS
-- Node 22 or newer
-- Docker Desktop
+- [Docker](https://docs.docker.com/get-docker/) with Compose: Docker Desktop on macOS and Windows, or Docker Engine with the compose plugin on Linux
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) 2.1.259 or newer, signed in (`claude --version`)
+- Node 22 or newer, to build or run from source
+
+### Platform support
+
+| System | Status |
+| --- | --- |
+| macOS | Supported. Developed and tested on Apple Silicon; Intel Macs build the same way but are untested. |
+| Windows 10/11 | Experimental. The installer builds, but the app has not been run on Windows yet. |
+| Linux | Experimental. The AppImage builds, but the app has not been run on Linux yet. Needs a desktop keyring (GNOME Keyring or KWallet) to store keys. |
+
+There are no prebuilt downloads: the app is not signed with a developer certificate, so each user builds it on their own machine. See [Build the app](#build-the-app).
 
 ## Quick start
+
+Run from source, with the UI reloading as you change the code:
 
 ```bash
 git clone https://github.com/devsimples/DiagnaraLite.git
@@ -124,9 +135,59 @@ npm run dev
 The app starts Postgres from `docker-compose.yml` and applies the migrations by itself.
 The Settings screen shows the state of Claude Code, Docker, the database, the local MCP server, the log sources and the catalog.
 
+`start.sh` needs bash, so on Windows use the `npm` commands.
+
+## Build the app
+
+Build an installable app on the system you want to run it on. Building for another system is not supported.
+
+```bash
+git clone https://github.com/devsimples/DiagnaraLite.git
+cd DiagnaraLite
+npm install
+npm run dist
+```
+
+`npm run dist` compiles the app and packages it for the current system and CPU. The result goes to `dist/`:
+
+| System | Files in `dist/` | Install |
+| --- | --- | --- |
+| macOS | `Diagnara Lite-<version>-<arch>.dmg` and a `.zip` | Open the `.dmg` and drag **Diagnara Lite** to **Applications**. |
+| Windows | `Diagnara Lite-Setup-<version>-<arch>.exe` | Run the installer. |
+| Linux | `Diagnara Lite-<version>-<arch>.AppImage` | `chmod +x` the file and run it. |
+
+`npm run dist:mac`, `npm run dist:win` and `npm run dist:linux` pick the target explicitly.
+
+### First launch of an unsigned app
+
+The build has no developer certificate, so the system warns the first time:
+
+- **macOS:** the app is signed ad hoc and not notarized, so Gatekeeper blocks it. Right-click the app in Applications and choose **Open**, then **Open** again. Or run:
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/Diagnara Lite.app"
+  ```
+- **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+- **Linux:** no warning, but some distributions need `libfuse2` to run AppImages.
+
+On Windows, install Claude Code with the native installer, so `claude.exe` is on the PATH. The npm package installs `claude.cmd`, which Lite cannot start yet; Settings says so when it finds one.
+
+### Where the installed app keeps your files
+
+The installed app cannot write inside its own bundle, so your files live in a **workspace** folder. The general chat runs there, so Claude Code reads its `CLAUDE.md`:
+
+| System | Workspace |
+| --- | --- |
+| macOS | `~/Library/Application Support/diagnara-lite/workspace` |
+| Windows | `%APPDATA%\diagnara-lite\workspace` |
+| Linux | `~/.config/diagnara-lite/workspace` |
+
+`CONTEXT.md` and `catalog.yaml` are saved there from the **Company context** screen, and **Settings** shows the folder. Lite refreshes the workspace `CLAUDE.md`, `CONTEXT.example.md` and `catalog.example.yaml` on every start, so put your own notes in `CONTEXT.md`. When you run from source, the workspace is the repository folder.
+
+The installed app and the source checkout share the database, the preferences and the stored keys. Don't run both at the same time, because they use the same ports.
+
 ## First run
 
-1. **Add a log source.** In **Settings > Log sources**, pick Datadog or New Relic, paste a key and click **Test**. Keys are encrypted with the macOS Keychain and never written to the catalog. For Datadog, a Personal Access Token with `logs_read_data` is the simplest option.
+1. **Add a log source.** In **Settings > Log sources**, pick Datadog or New Relic, paste a key and click **Test**. Keys are encrypted with the system keychain (Keychain on macOS, DPAPI on Windows, the desktop keyring on Linux) and never written to the catalog. For Datadog, a Personal Access Token with `logs_read_data` is the simplest option.
 2. **Describe your company.** Open **Company context** (the book icon). Fill in `CONTEXT.md` with your applications, services, queries and known noise, and point `catalog.yaml` at your local repositories, or ask the chat to fill them in with you. Both files start from the committed examples and stay on your machine.
 3. **Create a pipeline.** Tell the chat what to watch (see [Set it up by chatting](#set-it-up-by-chatting)). Review the card it shows, then click **Activate**.
 
@@ -206,8 +267,11 @@ For now, tickets go to `sandbox-jira`, a fake Jira that Lite serves locally and 
 | `LITE_MCP_PORT` | `47823` | Lite MCP server port, bound to 127.0.0.1 |
 | `LITE_OAUTH_PORT` | `47824` | Callback port for the Datadog MCP login |
 | `LITE_MAX_INVESTIGATIONS` | `2` | Investigations running at the same time |
-| `LITE_CONTEXT_FILE` | `./CONTEXT.md` | Path of the company context |
-| `LITE_CATALOG_FILE` | `./catalog.yaml` | Path of the catalog |
+| `LITE_WORKSPACE_DIR` | see [above](#where-the-installed-app-keeps-your-files) | Workspace of the installed app |
+| `LITE_CONTEXT_FILE` | `CONTEXT.md` in the workspace | Path of the company context |
+| `LITE_CATALOG_FILE` | `catalog.yaml` in the workspace | Path of the catalog |
+| `LITE_SECRETS_FILE` | `secrets.json` in the app data folder | Encrypted keys and tokens |
+| `LITE_PREFERENCES_FILE` | `preferences.json` in the app data folder | App preferences |
 | `LITE_EXTRA_MCP_CONFIG` | unset | Extra MCP configuration, checked before Claude Code's |
 
 The UI dev server uses port `51873`, set in `electron.vite.config.ts`. All ports are outside the usual ranges, to avoid clashing with other services.
@@ -232,6 +296,7 @@ Smoke tests build the app and drive it with Playwright. Screenshots go to `/tmp/
 | `npm run smoke:context` | Editing `CONTEXT.md` and `catalog.yaml`, conflict warning, validation | no |
 | `npm run smoke:delete` | Deleting a run and cleaning old ones | no |
 | `npm run smoke:review` | Review pipeline: pre-check against a fake Datadog API, findings, report and a skipped second review | no (fake `claude`) |
+| `npm run smoke:packaged` | The installed build from `dist/`: bundled resources, workspace, Company context (run `npm run dist` first) | no |
 
 The schema lives in `src/main/db/schema.ts`. After changing it, run `npm run db:generate`. To wipe everything: `npm run db:down` and `docker volume rm diagnara-lite_diagnara-lite-pgdata`.
 
@@ -258,7 +323,8 @@ Design decisions are recorded in [`.ADR/`](.ADR/README.md).
 - Security phase: PII redaction, local MCP authentication, a credential vault
 - Semantic deduplication with embeddings
 - GitHub Copilot CLI as an alternative AI provider
-- Signed builds, auto-update, Windows and Linux
+- End-to-end testing on Windows and Linux
+- Signed builds and auto-update
 
 ## Contributing
 

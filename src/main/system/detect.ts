@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 import { promisify } from 'node:util'
+import { findProgram } from './find-program'
 
 const run = promisify(execFile)
 
@@ -28,19 +29,29 @@ export function isVersionAtLeast(version: string, minimum: string): boolean {
 }
 
 /**
- * Apps opened from Finder get a minimal PATH. Ask the user's login shell for the real one,
- * so `claude`, `docker` and the stdio MCP servers they start can be found.
+ * Apps opened from Finder or a desktop launcher get a minimal PATH. Ask the user's login shell for the real one,
+ * so `claude`, `docker` and the stdio MCP servers they start can be found. Windows apps already get the user's PATH.
  */
-export async function loginShellEnv(): Promise<NodeJS.ProcessEnv> {
-  const shell = process.env.SHELL ?? '/bin/zsh'
+export async function loginShellEnv(o: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv } = {}): Promise<NodeJS.ProcessEnv> {
+  const platform = o.platform ?? process.platform
+  const inherited = o.env ?? process.env
+  if (platform === 'win32') return { ...inherited }
+  const shell = inherited.SHELL ?? (platform === 'darwin' ? '/bin/zsh' : '/bin/sh')
   try {
-    const { stdout } = await run(shell, ['-ilc', 'printf "__LITE_BEGIN__%s__LITE_END__" "$PATH"'], { timeout: 10_000 })
-    const path = extractMarked(stdout)
-    if (path) return { ...process.env, PATH: path }
+    // `env` prints PATH joined by colons in every shell; fish's own `$PATH` would be joined by spaces.
+    const { stdout } = await run(shell, ['-ilc', 'echo __LITE_BEGIN__; env; echo __LITE_END__'], { timeout: 10_000 })
+    const path = pathFromEnv(stdout)
+    if (path) return { ...inherited, PATH: path }
   } catch {
     // Fall back to the inherited environment.
   }
-  return { ...process.env }
+  return { ...inherited }
+}
+
+/** The PATH line of `env` output printed between the markers. */
+export function pathFromEnv(output: string): string | undefined {
+  const block = /__LITE_BEGIN__([\s\S]*?)__LITE_END__/.exec(output)?.[1]
+  return block?.split('\n').find((line) => line.startsWith('PATH='))?.slice('PATH='.length)
 }
 
 /** What looking for an AI provider's program found. */
@@ -49,17 +60,20 @@ export type Detection = { kind: 'found'; path: string; version: string } | { kin
 const firstLine = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? ''
 
 /** Finds `command` (a name on PATH or an absolute path) and reads its `--version`. Never throws. */
-export async function detectProgram(command: string, env: NodeJS.ProcessEnv): Promise<Detection> {
-  let path = command
-  if (command.startsWith('/')) {
-    if (!existsSync(command)) return { kind: 'missing', detail: `${command} does not exist` }
-  } else {
-    try {
-      path = (await run('/usr/bin/which', [command], { env, timeout: 5_000 })).stdout.trim()
-    } catch {
-      path = ''
-    }
-    if (!path) return { kind: 'missing', detail: `'${command}' was not found in PATH` }
+export async function detectProgram(
+  command: string,
+  env: NodeJS.ProcessEnv,
+  o: { platform?: NodeJS.Platform; isExecutable?: (file: string) => boolean } = {}
+): Promise<Detection> {
+  const platform = o.platform ?? process.platform
+  const path = findProgram(command, env, o) ?? ''
+  if (!path) {
+    const isPath = isAbsolute(command) || command.includes('/') || (platform === 'win32' && command.includes('\\'))
+    return { kind: 'missing', detail: isPath ? `${command} does not exist` : `'${command}' was not found in PATH` }
+  }
+  // Node refuses to start .cmd and .bat files without a shell, and npm installs CLIs on Windows as .cmd scripts.
+  if (platform === 'win32' && /\.(cmd|bat)$/i.test(path)) {
+    return { kind: 'error', detail: `${path} is a .cmd script, which Lite cannot start yet. Install the program with its native installer, so a .exe is on the PATH.` }
   }
   try {
     const { stdout } = await run(path, ['--version'], { env, timeout: 15_000 })

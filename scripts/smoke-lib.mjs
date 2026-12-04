@@ -64,11 +64,14 @@ export async function throwawayDatabase() {
   }
 }
 
-/** Launches the built app and waits until the environment is ready. */
-export async function launchApp(env) {
+/**
+ * Launches the built app and waits until the environment is ready.
+ * By default it runs `out/` with the Electron from node_modules; `executablePath` runs an installed build instead.
+ */
+export async function launchApp(env, { executablePath = BIN, args = [APP_DIR] } = {}) {
   // Own ports, so a smoke test can run while the engineer's copy of the app is open.
   const ports = { LITE_MCP_PORT: '47833', LITE_OAUTH_PORT: '47834' }
-  const app = await electron.launch({ executablePath: BIN, args: [APP_DIR], env: { ...process.env, ...ports, ...env }, timeout: 60_000 })
+  const app = await electron.launch({ executablePath, args, env: { ...process.env, ...ports, ...env }, timeout: 60_000 })
   app.process().stderr?.on('data', (d) => {
     const s = String(d)
     if (!s.includes('Debugger') && !s.includes('For help')) process.stdout.write(`[main:err] ${s}`)
