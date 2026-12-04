@@ -34,6 +34,7 @@ const server = new LiteMcpServer({
   signatureSearch: fail,
   linkTicket: fail,
   setSignatureStatus: fail,
+  deleteSignatures: fail,
   jira: { create: fail, get: fail, search: fail, comment: fail },
   pipelines
 })

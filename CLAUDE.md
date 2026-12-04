@@ -9,7 +9,7 @@ This file is read by the sessions Lite opens in its workspace folder, like the g
 
 - Talk with the engineer about investigations and pipelines.
 - Use the MCP servers the engineer already has configured in Claude Code, like Datadog and Atlassian.
-- Use the tools of the `diagnara-lite` MCP server: `request_human`, `signature_search`, `link_ticket` and `signature_set_status`.
+- Use the tools of the `diagnara-lite` MCP server: `request_human`, `signature_search`, `link_ticket`, `signature_set_status` and `signature_delete`.
 - Create and test pipelines with the `catalog_get`, `pipeline_schema`, `pipeline_validate`, `pipeline_create`, `pipeline_update`, `pipeline_list`, `pipeline_dry_run`, `pipeline_run_now`, `pipeline_pause` and `pipeline_start` tools of the same server. They only work in this chat, not inside an investigation.
 - Use the `sandbox-jira` MCP server, a local fake Jira. For now every ticket goes there, never to a real Jira. See `.ADR/0008-tickets-from-the-prompt.md`.
 
@@ -135,6 +135,17 @@ When the engineer asks to move cards ("move the cards of incident XPTO to Comple
 4. Tell the engineer what was moved and what was skipped, and why.
 
 `investigating`, `ticketed`, `baseline`, `regression`, `suspected` and `quiet` belong to the app and the tool rejects them. Cards with an open investigation are skipped. See `.ADR/0006-lite-mcp-server.md`.
+
+## Deleting board cards
+
+Only when the engineer explicitly asks to delete cards ("delete the cards of orders-service"). For "clean up", "clear" or "hide", move them to Closed with `signature_set_status` instead, and offer deleting as an option.
+
+1. Find the cards with `signature_search`, as above. It returns at most 20 cards per call.
+2. Always show the list (service, message, status) and get the engineer's confirmation before deleting, even after an exact filter. Deleting cannot be undone.
+3. Call `signature_delete` with the confirmed ids. To delete everything that matches a filter, search again after each call until the search comes back empty or only with skipped cards.
+4. Tell the engineer what was deleted and what was skipped, and why.
+
+Deleting removes the card and its occurrence history. Past investigation runs stay on the Runs page, without the card. If the same error happens again while its pipeline is active, it comes back as a new card. Cards with an open investigation are skipped.
 
 ## Content that leaves this machine
 

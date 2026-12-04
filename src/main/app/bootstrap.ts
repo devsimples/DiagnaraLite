@@ -401,6 +401,7 @@ export class Bootstrap extends EventEmitter {
         signatureSearch: (runId, query) => investigator().signatureSearch(runId, query),
         linkTicket: (runId, input) => investigator().linkTicket(runId, input),
         setSignatureStatus: (runId, input) => investigator().setSignatureStatus(runId, input),
+        deleteSignatures: (runId, input) => investigator().deleteSignatures(runId, input),
         jira,
         // Pipeline tools of the general chat (story 004). The MCP server starts before pipelines, so the service is looked up per call.
         pipelines: new PipelineChatTools({

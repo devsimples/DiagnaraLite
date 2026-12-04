@@ -30,6 +30,15 @@ export interface SetSignatureStatusResult {
   skipped: { id: string; reason: string }[]
 }
 
+export interface DeleteSignaturesInput {
+  ids: string[]
+}
+
+export interface DeleteSignaturesResult {
+  deleted: { id: string; service: string | null; message: string; status: SignatureStatus }[]
+  skipped: { id: string; reason: string }[]
+}
+
 /** The local Jira stand-in (ADR 0008). Implemented by SandboxJira. */
 export interface SandboxJiraHandlers {
   create(input: NewSandboxIssue): Promise<SandboxIssue>
@@ -44,6 +53,7 @@ export interface LiteMcpHandlers {
   signatureSearch(runId: string | undefined, query: Omit<SignatureQuery, 'limit'>): Promise<object>
   linkTicket(runId: string | undefined, input: LinkTicketInput): Promise<string>
   setSignatureStatus(runId: string | undefined, input: SetSignatureStatusInput): Promise<SetSignatureStatusResult>
+  deleteSignatures(runId: string | undefined, input: DeleteSignaturesInput): Promise<DeleteSignaturesResult>
   jira: SandboxJiraHandlers
   /** Pipeline tools of the general chat (story 004). Absent until pipelines are ready. */
   pipelines?: PipelineToolHandlers
@@ -185,6 +195,28 @@ export class LiteMcpServer {
       async (input) => {
         try {
           return json(await this.handlers.setSignatureStatus(runId, input))
+        } catch (error) {
+          return failure(error instanceof Error ? error.message : String(error))
+        }
+      }
+    )
+    server.registerTool(
+      'signature_delete',
+      {
+        title: 'Delete cards from the error board',
+        description:
+          'Deletes one or more cards of the error board for good, with their occurrence history, when the engineer explicitly asks to delete them in the chat. ' +
+          'It cannot be undone: to only clear the board, prefer signature_set_status with ignored or resolved. ' +
+          'Find the cards with signature_search, show the list and get the engineer\'s confirmation before calling it. ' +
+          'Past investigation runs are kept, without the card. If the same error happens again, the poll shows it as a new card. ' +
+          'Cards with an open investigation are skipped. Only works in the engineer chat, not inside an investigation.',
+        inputSchema: {
+          ids: z.array(z.string().min(1)).min(1).max(100).describe('Signature ids, as returned by signature_search')
+        }
+      },
+      async (input) => {
+        try {
+          return json(await this.handlers.deleteSignatures(runId, input))
         } catch (error) {
           return failure(error instanceof Error ? error.message : String(error))
         }

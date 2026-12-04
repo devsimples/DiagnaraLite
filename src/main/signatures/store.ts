@@ -212,6 +212,11 @@ export class SignatureStore {
       .where(eq(signatures.id, id))
   }
 
+  /** Deletes the signature and its hits. Runs keep their history, without the signature. */
+  async delete(id: string): Promise<void> {
+    await this.orm.delete(signatures).where(eq(signatures.id, id))
+  }
+
   /** An investigation took the signature. The status it had, such as `regression`, is kept for the prompt and for release. */
   async markInvestigating(id: string): Promise<void> {
     await this.orm
