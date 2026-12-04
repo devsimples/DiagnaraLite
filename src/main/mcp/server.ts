@@ -59,6 +59,8 @@ export interface PipelineToolHandlers {
   list(runId: string | undefined): Promise<object>
   dryRun(runId: string | undefined, id: string, lookback?: string): Promise<object>
   runNow(runId: string | undefined, id: string): Promise<object>
+  pause(runId: string | undefined, ids: string[]): Promise<object>
+  start(runId: string | undefined, ids: string[]): Promise<object>
 }
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })
@@ -192,7 +194,10 @@ export class LiteMcpServer {
     return server
   }
 
-  /** Create, test and list pipelines from the general chat (story 004). None of them activates: the engineer does, in the review card. */
+  /**
+   * Create, test, list, pause and start pipelines from the general chat (story 004).
+   * None of them activates a draft: the engineer does, in the review card. pipeline_start only resumes a pipeline that ran before.
+   */
   private registerPipelineTools(server: McpServer, runId: string | undefined): void {
     const handlers = this.handlers.pipelines
     if (!handlers) return
@@ -274,6 +279,31 @@ export class LiteMcpServer {
         inputSchema: { id }
       },
       (input) => run(() => handlers.runNow(runId, input.id))
+    )
+    const ids = z.array(z.string().min(1)).min(1).max(100).describe('Pipeline ids, from pipeline_list')
+    server.registerTool(
+      'pipeline_pause',
+      {
+        title: 'Pause pipelines',
+        description:
+          'Pauses one or more active pipelines when the engineer asks for it in the chat ("pause", "disable", "stop"). ' +
+          'A paused pipeline stops polling or reviewing and opens no investigations; nothing is deleted and pipeline_start resumes it. ' +
+          'For "all", pass every active id from pipeline_list. Returns what was paused and what was skipped, with the reason.',
+        inputSchema: { ids }
+      },
+      (input) => run(() => handlers.pause(runId, input.ids))
+    )
+    server.registerTool(
+      'pipeline_start',
+      {
+        title: 'Start paused pipelines',
+        description:
+          'Starts again one or more paused pipelines, or pipelines in error, when the engineer asks for it in the chat ("start", "enable", "resume"), ' +
+          'with the same checks as the Activate button. A log pipeline polls right away; a review waits for its schedule. ' +
+          'Drafts are skipped: the engineer activates a draft in its review card. Returns what was started and what was skipped, with the reason.',
+        inputSchema: { ids }
+      },
+      (input) => run(() => handlers.start(runId, input.ids))
     )
   }
 

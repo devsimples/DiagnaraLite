@@ -16,7 +16,15 @@ const pipelines: PipelineToolHandlers = {
   update: async (runId, id, yaml) => ({ id, runId, yaml }),
   list: async () => [],
   dryRun: async (_runId, id, lookback) => ({ id, lookback }),
-  runNow: async () => ({ started: true })
+  runNow: async () => ({ started: true }),
+  pause: async (runId, ids) => {
+    seen.push(['pause', runId, ids])
+    return { paused: ids.map((id) => ({ id, name: id })), skipped: [] }
+  },
+  start: async (runId, ids) => {
+    seen.push(['start', runId, ids])
+    return { started: [], skipped: ids.map((id) => ({ id, reason: 'already active' })) }
+  }
 }
 const fail = async () => {
   throw new Error('not used')
@@ -44,11 +52,11 @@ async function connect() {
 const text = (res: object) => (res as { content: { text: string }[] }).content[0]!.text
 
 describe('pipeline tools of the Lite MCP server', () => {
-  it('lists the pipeline tools, and none of them activates a pipeline', async () => {
+  it('lists the pipeline tools, and none of them is an activate tool: drafts are activated in the review card', async () => {
     const client = await connect()
     const names = (await client.listTools()).tools.map((t) => t.name)
     expect(names).toEqual(
-      expect.arrayContaining(['catalog_get', 'pipeline_schema', 'pipeline_validate', 'pipeline_create', 'pipeline_update', 'pipeline_list', 'pipeline_dry_run', 'pipeline_run_now'])
+      expect.arrayContaining(['catalog_get', 'pipeline_schema', 'pipeline_validate', 'pipeline_create', 'pipeline_update', 'pipeline_list', 'pipeline_dry_run', 'pipeline_run_now', 'pipeline_pause', 'pipeline_start'])
     )
     expect(names.some((n) => /activate/.test(n))).toBe(false)
     await client.close()
@@ -69,6 +77,19 @@ describe('pipeline tools of the Lite MCP server', () => {
     const r = (await client.callTool({ name: 'pipeline_create', arguments: { yaml: 'bad' } })) as { isError?: boolean }
     expect(r.isError).toBe(true)
     expect(text(r)).toMatch(/'nope' is not a log source/)
+    await client.close()
+  })
+
+  it('passes the ids of pipeline_pause and pipeline_start through', async () => {
+    const client = await connect()
+    const paused = await client.callTool({ name: 'pipeline_pause', arguments: { ids: ['a1', 'a2'] } })
+    expect(JSON.parse(text(paused)).paused).toHaveLength(2)
+    expect(seen.at(-1)).toEqual(['pause', 'chat-1', ['a1', 'a2']])
+    const started = await client.callTool({ name: 'pipeline_start', arguments: { ids: ['a1'] } })
+    expect(JSON.parse(text(started)).skipped).toEqual([{ id: 'a1', reason: 'already active' }])
+    expect(seen.at(-1)).toEqual(['start', 'chat-1', ['a1']])
+    const empty = (await client.callTool({ name: 'pipeline_pause', arguments: { ids: [] } })) as { isError?: boolean }
+    expect(empty.isError).toBe(true)
     await client.close()
   })
 })
