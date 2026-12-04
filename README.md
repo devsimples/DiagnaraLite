@@ -60,13 +60,59 @@ flowchart LR
 
 Lite never writes to your Claude Code configuration. Everything it needs is passed as flags on each session.
 
+## Integrations
+
+### Log sources
+
+Pipelines read logs straight from the provider's API, so polling never goes through Claude. Add a source in **Settings > Log sources**.
+
+| Provider | Error pipelines | Scheduled reviews | Credentials | Details |
+| --- | --- | --- | --- | --- |
+| Datadog | Supported | Supported | Personal access token, API key with application key, or sign-in through the Datadog MCP server | Every site: US1, US3, US5, EU1, AP1, AP2, UK1, US1-FED. Reviews need a token or keys, not the MCP sign-in. |
+| New Relic | Supported | Planned | User key and account ID | NRQL through NerdGraph, in the US, EU and JP regions. Reads `Log` or `TransactionError` events. |
+
+A New Relic pipeline writes only the NRQL `WHERE` condition. Lite adds the window and the limit:
+
+```yaml
+source:
+  connection: newrelic-us
+  query: "service.name = 'orders-api' AND level = 'ERROR'"
+  event_type: Log                  # or TransactionError
+  fields:                          # optional: read a field from another attribute
+    service: service.name
+```
+
+### MCP servers for investigations
+
+An investigation gets only the MCP servers its pipeline lists in `access.mcp`, and only from those declared in `catalog.yaml`. The servers come from your Claude Code setup, except the two that Lite runs itself.
+
+| Server | Provided by | What it does |
+| --- | --- | --- |
+| Lite MCP | Lite, on `127.0.0.1` | `request_human`, `signature_search` and `link_ticket` in every session. The general chat also gets the pipeline and board tools. |
+| `sandbox-jira` | Lite, stored in Postgres | Fake Jira for tickets: search, read, create and comment |
+| Datadog MCP | Your Claude Code | Logs, traces and metrics while investigating |
+| Others | Your Claude Code | Any server you declare in `catalog.yaml`, such as a read-only database |
+
+### Ticket trackers
+
+| Tracker | Status |
+| --- | --- |
+| `sandbox-jira` (local) | Supported |
+| Jira through the Atlassian MCP | Planned. It means swapping the MCP server in `access.mcp` ([ADR 0008](.ADR/0008-tickets-from-the-prompt.md)). |
+
+### AI providers
+
+| Provider | Status |
+| --- | --- |
+| Claude Code | Supported |
+| GitHub Copilot CLI | Planned. Settings detects it, but it cannot run sessions yet. |
+
 ## Requirements
 
 - macOS
 - Node 22 or newer
 - Docker Desktop
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) 2.1.259 or newer, signed in (`claude --version`)
-- A Datadog or New Relic account with read access to logs
 
 ## Quick start
 
