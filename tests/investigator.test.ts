@@ -398,6 +398,67 @@ describe('Investigator tickets and permissions', () => {
     expect((await signatures.get(other!.id))?.status).toBe('new')
   })
 
+  it('signature_delete removes cards and their hits from the engineer chat, keeping past runs', async () => {
+    const { sig, run, process } = await started()
+    finish(process, verdictOutput())
+    await settle()
+    const pipelineId = await newPipeline(manualInvestigation)
+    const [other] = await newSignatures(pipelineId, 1)
+    let changed = 0
+    investigator.on('signatures-changed', () => changed++)
+
+    const result = await investigator.deleteSignatures(undefined, { ids: [sig.id, other!.id] })
+
+    expect(result).toEqual({
+      deleted: [
+        { id: sig.id, service: 'aaa', message: sig.normalizedMessage, status: 'triaged' },
+        { id: other!.id, service: 'aaa', message: other!.normalizedMessage, status: 'new' }
+      ],
+      skipped: []
+    })
+    expect(await signatures.get(sig.id)).toBeUndefined()
+    expect(await signatures.get(other!.id)).toBeUndefined()
+    const hits = await db.orm.execute(`select count(*)::int as n from signature_hits where signature_id in ('${sig.id}', '${other!.id}')`)
+    expect(hits.rows[0]).toEqual({ n: 0 })
+    expect(await runs.get(run.id)).toMatchObject({ status: 'completed', signatureId: null })
+    expect(changed).toBe(1)
+  })
+
+  it('signature_delete skips cards that are missing or being investigated', async () => {
+    const { sig } = await started()
+
+    const result = await investigator.deleteSignatures(undefined, { ids: [sig.id, 'missing-id'] })
+
+    expect(result).toEqual({
+      deleted: [],
+      skipped: [
+        { id: sig.id, reason: expect.stringMatching(/investigation/) },
+        { id: 'missing-id', reason: 'not found' }
+      ]
+    })
+    expect((await signatures.get(sig.id))?.status).toBe('investigating')
+  })
+
+  it('signature_delete skips a card the engineer sent to investigation a moment before', async () => {
+    const pipelineId = await newPipeline(manualInvestigation)
+    const [sig] = await newSignatures(pipelineId, 1)
+
+    const investigating = investigator.investigate(sig!.id)
+    const result = await investigator.deleteSignatures(undefined, { ids: [sig!.id] })
+
+    expect(result.deleted).toEqual([])
+    expect(result.skipped).toEqual([{ id: sig!.id, reason: expect.stringMatching(/investigation/) }])
+    await expect(investigating).resolves.toEqual(expect.any(String))
+  })
+
+  it('refuses signature_delete from an investigation session', async () => {
+    const { run } = await started()
+    const pipelineId = await newPipeline(manualInvestigation)
+    const [other] = await newSignatures(pipelineId, 1)
+    await expect(investigator.deleteSignatures(run.id, { ids: [other!.id] })).rejects.toThrow(/engineer chat/)
+    expect((await signatures.get(other!.id))?.status).toBe('new')
+  })
+
   it('Allow and resume adds the tool to the pipeline and the run, then resumes the session', async () => {
     const { pipelineId, run, process } = await started()
     process.emit({ type: 'system', subtype: 'init', model: 'm', cwd: '/dev/aaa', claude_code_version: '2', mcp_servers: [] })

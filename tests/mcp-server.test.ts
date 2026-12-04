@@ -7,6 +7,7 @@ import { LiteMcpServer, LITE_MCP_NAME, SANDBOX_JIRA_MCP_NAME } from '../src/main
 const calls: { runId: string | undefined; question: string; context?: string }[] = []
 const links: unknown[] = []
 const moves: unknown[] = []
+const deletions: unknown[] = []
 const issues: SandboxIssue[] = []
 const server = new LiteMcpServer({
   requestHuman: async (runId, question, context) => {
@@ -21,6 +22,10 @@ const server = new LiteMcpServer({
   setSignatureStatus: async (runId, input) => {
     moves.push({ runId, ...input })
     return { moved: input.ids.map((id) => ({ id, from: 'new' as const, to: input.status })), skipped: [] }
+  },
+  deleteSignatures: async (runId, input) => {
+    deletions.push({ runId, ...input })
+    return { deleted: input.ids.map((id) => ({ id, service: 'aaa', message: 'boom', status: 'new' as const })), skipped: [] }
   },
   jira: {
     create: async (input) => {
@@ -112,6 +117,14 @@ describe('LiteMcpServer', () => {
     const res = await client.callTool({ name: 'signature_set_status', arguments: { ids: ['sig-1'], status } })
     expect(res.isError).toBe(true)
     expect(moves.length).toBe(before)
+    await client.close()
+  })
+
+  it('deletes cards with signature_delete, passing the run id', async () => {
+    const client = await connect({ 'X-Lite-Run-Id': 'chat-1' })
+    const res = await client.callTool({ name: 'signature_delete', arguments: { ids: ['sig-1'] } })
+    expect(JSON.parse(text(res))).toEqual({ deleted: [{ id: 'sig-1', service: 'aaa', message: 'boom', status: 'new' }], skipped: [] })
+    expect(deletions.at(-1)).toEqual({ runId: 'chat-1', ids: ['sig-1'] })
     await client.close()
   })
 })

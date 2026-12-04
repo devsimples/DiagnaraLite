@@ -5,7 +5,7 @@ import type { RunStatus, RunSummary } from '@shared/runs'
 import type { SignatureStatus, SignatureSummary } from '@shared/signals'
 import type { Verdict } from '@shared/verdict'
 import type { ClaudeSessionSpec } from '../claude/args'
-import type { LinkTicketInput, SetSignatureStatusInput, SetSignatureStatusResult } from '../mcp/server'
+import type { DeleteSignaturesInput, DeleteSignaturesResult, LinkTicketInput, SetSignatureStatusInput, SetSignatureStatusResult } from '../mcp/server'
 import { addAllowedTool } from '../pipelines/edit'
 import type { PipelineRepository } from '../pipelines/repo'
 import { formatStamp, type RateLimitMessage, type RunDeletedMessage, type RunEngine } from '../runs/engine'
@@ -174,6 +174,35 @@ export class Investigator extends EventEmitter {
       result.moved.push({ id, from: sig.status, to: input.status })
     }
     if (result.moved.length) this.emit('signatures-changed')
+    return result
+  }
+
+  /**
+   * The signature_delete tool: the engineer asked in the chat to delete cards from the board.
+   * Serialized with enqueue and Investigate, so a card cannot be deleted while a run for it is being created.
+   */
+  deleteSignatures(runId: string | undefined, input: DeleteSignaturesInput): Promise<DeleteSignaturesResult> {
+    return this.exclusive(() => this.deleteSignaturesNow(runId, input))
+  }
+
+  private async deleteSignaturesNow(runId: string | undefined, input: DeleteSignaturesInput): Promise<DeleteSignaturesResult> {
+    const run = runId ? await this.o.runs.get(runId) : undefined
+    if (run?.signatureId) throw new Error('signature_delete: only the engineer chat deletes cards; an investigation reports its outcome in the verdict')
+    const result: DeleteSignaturesResult = { deleted: [], skipped: [] }
+    for (const id of input.ids) {
+      const sig = UUID.test(id) ? await this.o.signatures.get(id) : undefined
+      if (!sig) {
+        result.skipped.push({ id, reason: 'not found' })
+        continue
+      }
+      if (await this.hasOpenRun(id)) {
+        result.skipped.push({ id, reason: 'an investigation is open for it; wait for it to finish or cancel it on the Runs page' })
+        continue
+      }
+      await this.o.signatures.delete(id)
+      result.deleted.push({ id, service: sig.service, message: sig.normalizedMessage, status: sig.status })
+    }
+    if (result.deleted.length) this.emit('signatures-changed')
     return result
   }
 
