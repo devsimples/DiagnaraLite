@@ -8,6 +8,7 @@ export const pipelinesBridge = {
   create: (yaml) => ipcRenderer.invoke(IPC.pipelines.create, yaml),
   update: (id, yaml) => ipcRenderer.invoke(IPC.pipelines.update, id, yaml),
   remove: (id) => ipcRenderer.invoke(IPC.pipelines.remove, id),
+  rename: (id, name) => ipcRenderer.invoke(IPC.pipelines.rename, id, name),
   activate: (id) => ipcRenderer.invoke(IPC.pipelines.activate, id),
   pause: (id) => ipcRenderer.invoke(IPC.pipelines.pause, id),
   runNow: (id) => ipcRenderer.invoke(IPC.pipelines.runNow, id),

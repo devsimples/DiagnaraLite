@@ -4,6 +4,7 @@ import type { PipelineStatus, PipelineSummary, PipelineValidation, TickSummary }
 import type { ReviewSummary } from '@shared/reviews'
 import { relativeTime } from '../components/format'
 import { CodeEditor } from '../components/editor/CodeEditor'
+import { InlineRename } from '../components/InlineRename'
 import { problemMarkers } from '../components/editor/yaml-ranges'
 import { ProviderBadge, StateBadge } from '../components/LogSourcesSection'
 import { isLogSourceDown, type LogSourceView } from '@shared/log-sources'
@@ -192,7 +193,25 @@ function PipelineEditor(props: { pipeline?: PipelineSummary; initialYaml: string
     <div className="mx-auto max-w-4xl space-y-4 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">{pipeline ? pipeline.name : 'New pipeline'}</h1>
+          {pipeline ? (
+            <h1>
+              <InlineRename
+                itemKey={pipeline.id}
+                value={pipeline.name}
+                className="text-xl font-semibold tracking-tight"
+                disabledReason={dirty ? 'Save or discard your changes before renaming' : undefined}
+                onError={setError}
+                onRename={async (name) => {
+                  setError(null)
+                  const renamed = await window.lite.pipelines.rename(pipeline.id, name)
+                  setYaml(renamed.yaml)
+                  props.onSaved(renamed)
+                }}
+              />
+            </h1>
+          ) : (
+            <h1 className="text-xl font-semibold tracking-tight">New pipeline</h1>
+          )}
           {pipeline?.description && <p className="text-sm text-muted">{pipeline.description}</p>}
         </div>
         <div className="flex flex-wrap gap-2">

@@ -10,6 +10,7 @@ export const runsBridge = {
   startChat: (input) => ipcRenderer.invoke(IPC.runs.startChat, input),
   send: (id, text) => ipcRenderer.invoke(IPC.runs.send, id, text),
   interrupt: (id) => ipcRenderer.invoke(IPC.runs.interrupt, id),
+  rename: (id, name) => ipcRenderer.invoke(IPC.runs.rename, id, name),
   allowAndResume: (id, tool) => ipcRenderer.invoke(IPC.runs.allowAndResume, id, tool),
   remove: (id) => ipcRenderer.invoke(IPC.runs.remove, id),
   removeFinishedBefore: (days) => ipcRenderer.invoke(IPC.runs.removeFinishedBefore, days),

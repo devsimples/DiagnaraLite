@@ -40,6 +40,14 @@ const finding = (id: string, over: Partial<CheckedFinding> = {}): CheckedFinding
 })
 
 describe('SignatureStore findings', () => {
+  it('keeps matching the same card after the pipeline is renamed', async () => {
+    const [other] = await db.orm.insert(pipelines).values({ name: 'billing-weekly', yaml: 'x' }).returning({ id: pipelines.id })
+    const first = await store.upsertFinding(other!.id, 'billing-weekly', finding('slow-invoice'), NOW)
+    await store.renamePipelineFindings(other!.id, 'billing-weekly', 'billing-review')
+    const again = await store.upsertFinding(other!.id, 'billing-review', finding('slow-invoice'), NOW)
+    expect(again).toMatchObject({ created: false, signature: { id: first.signature.id, fingerprint: 'finding:billing-review:slow-invoice' } })
+  })
+
   it('stores a proven finding as a new card with a verdict the board can show', async () => {
     const r = await store.upsertFinding(pipelineId, 'checkout-weekly', finding('put-409'), NOW)
     expect(r.created).toBe(true)

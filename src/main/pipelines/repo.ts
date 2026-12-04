@@ -29,6 +29,15 @@ const toTick = (t: TickRow): TickSummary => ({
   error: t.error
 })
 
+/** Turns the unique violation on `pipelines.name` into a message the engineer can act on. */
+const nameTaken =
+  (name: string) =>
+  (e: unknown): never => {
+    const code = (e as { code?: string; cause?: { code?: string } }).code ?? (e as { cause?: { code?: string } }).cause?.code
+    if (code === '23505') throw new Error(`a pipeline named ${name} already exists`)
+    throw e
+  }
+
 export class PipelineValidationError extends Error {
   constructor(readonly errors: { path: string; message: string }[]) {
     super(errors.map((e) => `${e.path}: ${e.message}`).join('; '))
@@ -40,13 +49,18 @@ export class PipelineRepository {
 
   async create(yaml: string): Promise<PipelineSummary> {
     const parsed = this.mustParseAny(yaml)
-    const [row] = await this.orm.insert(pipelines).values({ name: parsed.name, yaml, status: 'draft' }).returning()
+    const [row] = await this.orm.insert(pipelines).values({ name: parsed.name, yaml, status: 'draft' }).returning().catch(nameTaken(parsed.name))
     return this.summary(row as Row)
   }
 
   async update(id: string, yaml: string): Promise<PipelineSummary> {
     const parsed = this.mustParseAny(yaml)
-    const [row] = await this.orm.update(pipelines).set({ name: parsed.name, yaml, updatedAt: new Date() }).where(eq(pipelines.id, id)).returning()
+    const [row] = await this.orm
+      .update(pipelines)
+      .set({ name: parsed.name, yaml, updatedAt: new Date() })
+      .where(eq(pipelines.id, id))
+      .returning()
+      .catch(nameTaken(parsed.name))
     if (!row) throw new Error(`pipeline not found: ${id}`)
     return this.summary(row)
   }

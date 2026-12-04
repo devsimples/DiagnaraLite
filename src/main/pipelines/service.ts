@@ -15,6 +15,7 @@ import { resolveMcpServer } from '../sources/datadog/config'
 import { DatadogOAuthProvider, type SecretStore } from '../sources/datadog/oauth'
 import { LogSourceRegistry, type LogSourceRegistryOptions } from '../sources/registry'
 import { Poller, type TickResult } from './poller'
+import { setPipelineName } from './edit'
 import { PipelineRepository } from './repo'
 import { Scheduler } from './scheduler'
 import { parseAnyPipelineYaml, pipelineYamlSchema } from './schema'
@@ -217,9 +218,18 @@ export class PipelineService extends EventEmitter {
   }
 
   async update(id: string, yaml: string): Promise<PipelineSummary> {
+    const before = await this.repo.get(id)
     const p = await this.repo.update(id, yaml)
+    if (before && before.name !== p.name) await this.signatures.renamePipelineFindings(id, before.name, p.name)
     this.emit('pipelines-changed')
     return p
+  }
+
+  /** Changes only `name` in the YAML. Unlike other edits from the chat, an active pipeline keeps running. */
+  async rename(id: string, name: string): Promise<PipelineSummary> {
+    const current = await this.repo.get(id)
+    if (!current) throw new Error(`pipeline not found: ${id}`)
+    return this.update(id, setPipelineName(current.yaml, name))
   }
 
   async remove(id: string): Promise<void> {

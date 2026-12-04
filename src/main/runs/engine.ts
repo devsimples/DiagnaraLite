@@ -272,6 +272,14 @@ export class RunEngine extends EventEmitter {
     return { removed, skipped }
   }
 
+  /** Changes the name shown in Lite. The Claude Code session keeps its own title. */
+  async rename(runId: string, name: string): Promise<void> {
+    const trimmed = name.trim()
+    if (!trimmed) throw new Error('the name cannot be empty')
+    await this.repo.update(runId, { name: trimmed })
+    await this.emitUpdate(runId)
+  }
+
   async interrupt(runId: string): Promise<void> {
     const live = this.live.get(runId)
     if (!live) {
