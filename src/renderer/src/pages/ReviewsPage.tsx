@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FolderOpen, SquareArrowOutUpRight } from 'lucide-react'
 import type { CheckedFinding, ReviewStatus, ReviewSummary } from '@shared/reviews'
 import { relativeTime } from '../components/format'
+import { Markdown } from '../components/Markdown'
 
 const STATUS_TONE: Record<ReviewStatus, string> = {
   prechecking: 'bg-accent-soft text-accent-700',
@@ -188,7 +189,7 @@ function ReviewDetail({ review: r, onOpenRun }: { review: ReviewSummary; onOpenR
           {res.skipped.length > 0 && <List title="Skipped areas" items={res.skipped.map((x) => `${x.area}: ${x.reason}`)} />}
           {res.brokenQueries.length > 0 && <List title="Queries the review found broken" items={res.brokenQueries.map((b) => `${b.where}: ${b.error}`)} />}
           <Section title="Report">
-            <pre className="whitespace-pre-wrap break-words rounded-md border border-line bg-paper p-3 text-xs leading-relaxed text-ink">{res.reportMarkdown}</pre>
+            <Markdown text={res.reportMarkdown} className="rounded-md border border-line bg-paper p-3 text-[13px] text-ink" />
           </Section>
         </>
       )}

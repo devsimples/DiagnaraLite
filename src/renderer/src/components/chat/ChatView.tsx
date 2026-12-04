@@ -4,6 +4,7 @@ import { chatItemsFromEvent, type ChatItem } from '@shared/chat'
 import { AI_PROVIDER_LABELS, readOnlyReason, type AiProviderId } from '@shared/ai-provider'
 import type { RunEventRecord, RunSummary } from '@shared/runs'
 import { InlineRename } from '../InlineRename'
+import { Markdown } from '../Markdown'
 import { StatusBadge } from '../StatusBadge'
 import { TicketCard } from '../TicketCard'
 import { VerdictCard } from '../VerdictCard'
@@ -151,7 +152,7 @@ function DeleteRunButton({ runId, onError }: { runId: string; onError: (message:
 function RowView({ row }: { row: Row }) {
   switch (row.kind) {
     case 'assistant_text':
-      return <div className="whitespace-pre-wrap leading-relaxed text-ink">{row.text}</div>
+      return <Markdown text={row.text} className="text-ink" />
     case 'user_text':
       return <div className="ml-auto w-fit max-w-[80%] whitespace-pre-wrap rounded-lg bg-accent-soft px-3 py-2 text-ink">{row.text}</div>
     case 'tool_use': {
@@ -208,8 +209,8 @@ function HumanRequestRow({ pair }: { pair: ToolPair }) {
       <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-accent-700">
         <HandHelping className="size-4" /> Claude asked for your input
       </div>
-      <div className="whitespace-pre-wrap text-ink">{input.question}</div>
-      {input.context && <div className="mt-2 whitespace-pre-wrap text-sm text-muted">{input.context}</div>}
+      <Markdown text={input.question ?? ''} className="text-ink" />
+      {input.context && <Markdown text={input.context} className="mt-2 text-sm text-muted" />}
     </div>
   )
 }

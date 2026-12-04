@@ -1,4 +1,5 @@
 import type { Verdict } from '@shared/verdict'
+import { Markdown } from './Markdown'
 
 const SEVERITY: Record<Verdict['severity'], string> = {
   critical: 'bg-crit/15 text-[#b3302e]',
@@ -63,7 +64,7 @@ function Section({ label, text }: { label: string; text: string }) {
   return (
     <div className="mt-3">
       <div className="text-xs font-medium text-muted">{label}</div>
-      <div className="whitespace-pre-wrap text-sm text-ink-soft">{text}</div>
+      <Markdown text={text} className="text-sm text-ink-soft" />
     </div>
   )
 }
