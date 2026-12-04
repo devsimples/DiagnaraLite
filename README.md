@@ -11,7 +11,6 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-8143ec"></a>
   <img alt="Platform: macOS" src="https://img.shields.io/badge/platform-macOS-121721">
-  <img alt="Status: POC" src="https://img.shields.io/badge/status-proof%20of%20concept-de9d16">
 </p>
 
 ---
@@ -24,11 +23,8 @@ Diagnara Lite does that watching for you. It runs on your machine, uses the Clau
 - **Investigations are real Claude Code sessions.** Each one is named `<pipeline> · <date time>` and can be opened and continued in the built-in chat. A stuck investigation asks you for help, and you unblock it by answering.
 - **It proposes fixes.** The verdict comes back with the probable cause, evidence and a suggested fix, ready to become a ticket.
 - **No duplicate tickets.** Before filing, Claude searches the known signatures and the tracker, and comments on the existing ticket instead of opening a new one.
-- **Pipelines are created by chatting.** Ask for "a pipeline that watches orders-api in production and opens a ticket when it finds a bug". Claude writes the YAML, dry-runs it against real logs, and shows you the permissions it needs before you activate it.
+- **Pipelines are created by chatting.** Ask for "a pipeline that watches orders-api in production and opens a ticket when it finds a bug". Claude sets it up, tests it against real logs, and shows you the permissions it needs before you activate it.
 - **It's built to stay open for hours.** You get a bug board, macOS notifications and a menu bar icon.
-
-> [!NOTE]
-> Diagnara Lite is a proof of concept. It works day to day, but security hardening is deliberately deferred. Read [Security](#security) before pointing it at sensitive systems.
 
 ## How it works
 
@@ -71,34 +67,23 @@ Pipelines read logs straight from the provider's API, so polling never goes thro
 | Datadog | Supported | Supported | Personal access token, API key with application key, or sign-in through the Datadog MCP server | Every site: US1, US3, US5, EU1, AP1, AP2, UK1, US1-FED. Reviews need a token or keys, not the MCP sign-in. |
 | New Relic | Supported | Planned | User key and account ID | NRQL through NerdGraph, in the US, EU and JP regions. Reads `Log` or `TransactionError` events. |
 
-A New Relic pipeline writes only the NRQL `WHERE` condition. Lite adds the window and the limit:
-
-```yaml
-source:
-  connection: newrelic-us
-  query: "service.name = 'orders-api' AND level = 'ERROR'"
-  event_type: Log                  # or TransactionError
-  fields:                          # optional: read a field from another attribute
-    service: service.name
-```
-
 ### MCP servers for investigations
 
-An investigation gets only the MCP servers its pipeline lists in `access.mcp`, and only from those declared in `catalog.yaml`. The servers come from your Claude Code setup, except the two that Lite runs itself.
+An investigation can use only the MCP servers its pipeline allows, chosen from the ones you turn on in **Settings > MCP servers**. The servers come from your Claude Code setup, except the two that Lite runs itself.
 
 | Server | Provided by | What it does |
 | --- | --- | --- |
 | Lite MCP | Lite, on `127.0.0.1` | `request_human`, `signature_search` and `link_ticket` in every session. The general chat also gets the pipeline and board tools. |
 | `sandbox-jira` | Lite, stored in Postgres | Fake Jira for tickets: search, read, create and comment |
 | Datadog MCP | Your Claude Code | Logs, traces and metrics while investigating |
-| Others | Your Claude Code | Any server you declare in `catalog.yaml`, such as a read-only database |
+| Others | Your Claude Code | Any server you turn on in Settings, such as a read-only database |
 
 ### Ticket trackers
 
 | Tracker | Status |
 | --- | --- |
 | `sandbox-jira` (local) | Supported |
-| Jira through the Atlassian MCP | Planned. It means swapping the MCP server in `access.mcp` ([ADR 0008](.ADR/0008-tickets-from-the-prompt.md)). |
+| Jira through the Atlassian MCP | Planned. It means swapping the MCP server pipelines use for tickets ([ADR 0008](.ADR/0008-tickets-from-the-prompt.md)). |
 
 ### AI providers
 
@@ -142,68 +127,55 @@ The Settings screen shows the state of Claude Code, Docker, the database, the lo
 ## First run
 
 1. **Add a log source.** In **Settings > Log sources**, pick Datadog or New Relic, paste a key and click **Test**. Keys are encrypted with the macOS Keychain and never written to the catalog. For Datadog, a Personal Access Token with `logs_read_data` is the simplest option.
-2. **Describe your company.** Open **Company context** (the book icon). Fill in `CONTEXT.md` with your applications, services, queries and known noise, and point `catalog.yaml` at your local repositories. Both files start from the committed examples and stay on your machine.
-3. **Create a pipeline.** Ask in the chat, or start from the template in **Pipelines**. Review the card, then click **Activate**.
+2. **Describe your company.** Open **Company context** (the book icon). Fill in `CONTEXT.md` with your applications, services, queries and known noise, and point `catalog.yaml` at your local repositories, or ask the chat to fill them in with you. Both files start from the committed examples and stay on your machine.
+3. **Create a pipeline.** Tell the chat what to watch (see [Set it up by chatting](#set-it-up-by-chatting)). Review the card it shows, then click **Activate**.
 
-Without an `investigation` block, a pipeline only watches and fills the board, spending no plan quota. With one, you click **Investigate** on a card, or set `auto: true` to investigate every new error.
+A pipeline that only watches fills the board and spends no plan quota. If you ask for investigations, you click **Investigate** on a card, or ask for every new error to be investigated on its own.
+
+## Set it up by chatting
+
+You never write a pipeline by hand. The built-in chat is a Claude Code session that knows your company context and has tools to configure Lite, so you can describe what you want in plain words:
+
+> Monitor account-manager in production. When a new error shows up, investigate it and open a ticket if it's a bug.
+
+From that message, Claude:
+
+1. Looks up the log sources, repositories and MCP servers you have configured.
+2. Takes the service name, the query and the dedup fields from your `CONTEXT.md`, and asks you about anything missing.
+3. Writes the pipeline, validates it and saves it as a draft.
+4. Dry-runs it against the real logs and tells you what it found: how many errors, and how they group.
+5. Shows a review card right in the chat, with the test result, the permissions the pipeline needs and an **Activate** button.
+
+Nothing starts polling until you click **Activate**.
+
+The same chat handles day-to-day changes:
+
+- "Only investigate account-manager errors when I click Investigate, and use haiku."
+- "Review the account-manager dashboard every Monday at 8 and compare prod with stage."
+- "Pause all pipelines" or "Start account-manager-errors again."
+- "Move the account-manager cards linked to SBX-12 to Closed."
+
+Log sources and MCP servers are the exception. You add those in **Settings**, because they need keys or a sign-in. If a request needs one that's missing, Claude tells you where to add it.
 
 ## Pipelines
 
-A pipeline is a YAML document stored in the database:
+A pipeline is one thing Lite watches. The chat builds it from your request, and the **Pipelines** page lists them. Each pipeline has:
 
-```yaml
-version: 1
-name: orders-api-errors
-description: orders-api errors in production
-workspace: orders-service          # app from catalog.yaml; the investigation's working folder
-source:
-  connection: datadog-us1          # a log source from Settings
-  query: "service:orders-api env:prod status:error"
-  interval: 5m
-baseline:                          # errors seen before the deploy count as known
-  since: "2026-11-20T00:00:00Z"
-  window: 24h
-dedup:
-  fields: [service, env, logger]
-  stack_frames: 3
-investigation:
-  prompt: |
-    Investigate this new error. If it is a bug, open a ticket in project CHK
-    with the probable cause and a suggested fix.
-  model: sonnet
-  max_turns: 30
-  max_budget_usd: 2
-  auto: false
-access:
-  repos: [orders-service]          # repositories Claude may read
-  mcp: [datadog, sandbox-jira]     # MCP servers Claude may use; everything else is denied
-```
+- **What to read:** a log source, a query and how often to poll.
+- **What is already known:** errors from before a deploy can go into a baseline, so they don't show up as new.
+- **How to group errors:** which fields and stack lines make two errors the same one.
+- **What to do with a new error** (optional): the instructions for the investigation, the model, and a turn and budget limit.
+- **What the investigation may touch:** the repositories it can read and the MCP servers it can use.
 
-Investigations run unattended, so permissions are explicit. `access` becomes `--add-dir` and `--allowedTools` flags, and everything else is denied on the spot. When Claude is denied something it needed, the chat shows an **Allow and resume** button. See [ADR 0007](.ADR/0007-explicit-permissions.md).
+Investigations run unattended, so permissions are explicit: anything the pipeline doesn't allow is denied on the spot. When Claude is denied something it needed, the chat shows an **Allow and resume** button. See [ADR 0007](.ADR/0007-explicit-permissions.md).
 
 ## Scheduled reviews
 
-Some problems never write an error log: latency that grows tenfold, fallbacks that fire, a queue that fills up. A review pipeline (`kind: review`) looks at a Datadog dashboard on a schedule, compares it with the window before, and asks Claude to report what is new or changed, with proof:
+Some problems never write an error log: latency that grows tenfold, fallbacks that fire, a queue that fills up. A scheduled review looks at a Datadog dashboard on a schedule, compares it with the window before, and asks Claude to report what is new or changed, with proof. Ask for one in the chat:
 
-```yaml
-version: 1
-kind: review
-name: checkout-weekly
-workspace: checkout
-schedule: "0 8 * * MON"            # five-field cron, machine time
-source:
-  connection: datadog-us1          # a Datadog log source with keys
-  dashboard: abc-def-ghi           # its metric widgets are compared week over week
-  envs: [prod, stage]
-review:
-  prompt: |
-    Weekly release-readiness review of checkout. Report only.
-  model: opus
-  max_budget_usd: 10               # required
-access:
-  repos: [checkout]
-  mcp: [datadog]
-```
+> Review the account-manager dashboard every Monday at 8, compare prod with stage, and tell me what changed before the release.
+
+Claude asks for the dashboard link if it isn't in your company context, and sets a budget for each review.
 
 - **The pre-check spends no tokens.** Lite reads the dashboard and its metric queries through the Datadog API and only opens a Claude session when a series moved past the thresholds, a query broke, a closed finding came back, or on the first review.
 - **Findings are cards on the board**, matched across reviews by a stable id. A finding claimed as proven without samples, a reason it is unexpected, a mechanism, a blast radius and a build check is marked **suspected**.
@@ -224,18 +196,7 @@ Edit both on the **Company context** screen. It validates the catalog as you typ
 
 ## Tickets
 
-For now, tickets go to `sandbox-jira`, a fake Jira that Lite serves locally and stores in Postgres. You can try the full flow (duplicate search, comments, linking tickets to signatures) without touching a real tracker. Moving to a real Jira means swapping the MCP server in `access.mcp`. See [ADR 0008](.ADR/0008-tickets-from-the-prompt.md).
-
-## Security
-
-Security hardening is deferred to a second phase ([ADR 0009](.ADR/0009-security-deferred.md)). Today:
-
-- Log lines, including any PII or secrets in them, are sent to the model, just as if you pasted them into Claude Code yourself.
-- The Lite MCP server listens only on `127.0.0.1` and has no authentication, so any local process can call it while the app runs.
-- Database access is only as read-only as the MCP server you give the pipeline.
-- The local database keeps every event of every session. Treat it as sensitive.
-
-Don't use it in environments with compliance requirements yet.
+For now, tickets go to `sandbox-jira`, a fake Jira that Lite serves locally and stores in Postgres. You can try the full flow (duplicate search, comments, linking tickets to signatures) without touching a real tracker. Moving to a real Jira means swapping the MCP server pipelines use for tickets. See [ADR 0008](.ADR/0008-tickets-from-the-prompt.md).
 
 ## Configuration
 
