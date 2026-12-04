@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addAllowedTool } from '../src/main/pipelines/edit'
+import { addAllowedTool, setPipelineName } from '../src/main/pipelines/edit'
 import { parsePipelineYaml } from '../src/main/pipelines/schema'
 
 const base = `version: 1
@@ -27,5 +27,12 @@ describe('addAllowedTool', () => {
     const once = addAllowedTool(`${base}access:\n  repos: [aaa]\n  tools: ["mcp__datadog__*"]\n`, 'Write')
     expect(tools(once)).toEqual(['mcp__datadog__*', 'Write'])
     expect(tools(addAllowedTool(once, 'Write'))).toEqual(['mcp__datadog__*', 'Write'])
+  })
+})
+
+describe('setPipelineName', () => {
+  it('changes only the name and keeps comments', () => {
+    const out = setPipelineName(base, 'bbb-watch')
+    expect(out).toBe(base.replace('name: aaa-watch', 'name: bbb-watch'))
   })
 })

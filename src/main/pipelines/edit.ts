@@ -15,3 +15,10 @@ export function addAllowedTool(yaml: string, tool: string): string {
   }
   return doc.toString()
 }
+
+/** Replaces the top-level `name`, keeping the rest of the YAML as the engineer wrote it. */
+export function setPipelineName(yaml: string, name: string): string {
+  const doc = parseDocument(yaml)
+  doc.set('name', name)
+  return doc.toString()
+}

@@ -244,6 +244,15 @@ export class SignatureStore {
     return rows.length > 0
   }
 
+  /** Finding cards are matched by pipeline name, so a rename moves them to the new name instead of starting over. */
+  async renamePipelineFindings(pipelineId: string, from: string, to: string): Promise<void> {
+    const oldPrefix = findingFingerprint(from, '')
+    await this.orm
+      .update(signatures)
+      .set({ fingerprint: sql`${findingFingerprint(to, '')} || substr(${signatures.fingerprint}, ${oldPrefix.length + 1})` })
+      .where(and(eq(signatures.kind, 'finding'), eq(signatures.firstPipelineId, pipelineId), sql`starts_with(${signatures.fingerprint}, ${oldPrefix})`))
+  }
+
   /** Creates or updates the card of a review finding. Matched by pipeline and finding id across reviews. */
   async upsertFinding(pipelineId: string, pipelineName: string, f: CheckedFinding, now: Date): Promise<FindingUpsert> {
     const fingerprint = findingFingerprint(pipelineName, f.id)

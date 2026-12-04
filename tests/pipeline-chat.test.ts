@@ -1,6 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { LogEvent } from '@shared/signals'
 import type { LiteDatabase } from '../src/main/db/client'
@@ -116,6 +117,34 @@ describe('pipeline tools of the general chat', () => {
     const updated = await service.updateFromChat(p!.id, yaml('dry-a').replace('service:svc status:error', 'service:svc env:prod status:error'))
     expect(updated.status).toBe('paused')
     expect(updated.query).toBe('service:svc env:prod status:error')
+  })
+
+  it('renames a pipeline without pausing it, keeping the rest of the YAML', async () => {
+    const created = await service.create(`# keep me${yaml('rename-me')}`)
+    await db.orm.update(pipelinesTable).set({ status: 'active' }).where(eq(pipelinesTable.id, created.id))
+    const renamed = await service.rename(created.id, 'renamed-pipeline')
+    expect(renamed).toMatchObject({ id: created.id, name: 'renamed-pipeline', status: 'active' })
+    expect(renamed.yaml).toBe(`# keep me${yaml('renamed-pipeline')}`)
+    await service.remove(created.id)
+  })
+
+  it('moves the finding cards of a renamed pipeline to the new name, so reviews keep matching them', async () => {
+    const created = await service.create(yaml('old-name'))
+    const now = new Date()
+    await db.orm.insert(signatures).values({ fingerprint: 'finding:old-name:slow-put', kind: 'finding', firstPipelineId: created.id, normalizedMessage: 'slow put', firstSeen: now, lastSeen: now })
+    await service.rename(created.id, 'new-name')
+    const [card] = await db.orm.select().from(signatures).where(eq(signatures.firstPipelineId, created.id))
+    expect(card?.fingerprint).toBe('finding:new-name:slow-put')
+    await service.remove(created.id)
+  })
+
+  it('refuses a name another pipeline already has', async () => {
+    const taken = await service.create(yaml('taken-name'))
+    const created = await service.create(yaml('taken-check'))
+    await expect(service.rename(created.id, 'taken-name')).rejects.toThrow('a pipeline named taken-name already exists')
+    await expect(service.create(yaml('taken-name'))).rejects.toThrow('a pipeline named taken-name already exists')
+    await service.remove(created.id)
+    await service.remove(taken.id)
   })
 
   it('gives the chat the catalog with the state of each log source and never a key', async () => {

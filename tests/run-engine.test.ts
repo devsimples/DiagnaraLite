@@ -24,6 +24,21 @@ beforeEach(() => {
 const result = (extra: object = {}) => ({ type: 'result', subtype: 'success', is_error: false, result: 'ok', total_cost_usd: 0.02, num_turns: 2, ...extra })
 
 describe('RunEngine', () => {
+  it('renames a run, trimming the name, and tells the UI', async () => {
+    const run = await engine.startChat({ prompt: 'x', name: 'chat · old' })
+    const updates: string[] = []
+    engine.on('run-updated', (r: { name: string }) => updates.push(r.name))
+    await engine.rename(run.id, '  checkout errors  ')
+    expect((await repo.get(run.id))?.name).toBe('checkout errors')
+    expect(updates).toEqual(['checkout errors'])
+  })
+
+  it('refuses an empty name and keeps the old one', async () => {
+    const run = await engine.startChat({ prompt: 'x', name: 'chat · keep' })
+    await expect(engine.rename(run.id, '   ')).rejects.toThrow('the name cannot be empty')
+    expect((await repo.get(run.id))?.name).toBe('chat · keep')
+  })
+
   it('starts a chat run with a Lite-chosen session id and name, and sends the prompt', async () => {
     const run = await engine.startChat({ prompt: 'olá', name: 'chat · teste' })
     const p = launcher.last

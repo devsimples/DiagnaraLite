@@ -15,7 +15,7 @@ import type { SandboxIssue } from './tickets'
  * Bump when LiteApi changes. In `npm run dev` the renderer reloads on its own but the preload does not,
  * so the renderer compares this with the preload's copy and asks for a restart instead of failing.
  */
-export const API_VERSION = 13
+export const API_VERSION = 14
 
 /** Channel names shared by main and preload so they cannot drift. */
 export const IPC = {
@@ -32,6 +32,7 @@ export const IPC = {
     startChat: 'runs:start-chat',
     send: 'runs:send',
     interrupt: 'runs:interrupt',
+    rename: 'runs:rename',
     allowAndResume: 'runs:allow-and-resume',
     remove: 'runs:remove',
     removeFinishedBefore: 'runs:remove-finished-before',
@@ -47,6 +48,7 @@ export const IPC = {
     create: 'pipelines:create',
     update: 'pipelines:update',
     remove: 'pipelines:remove',
+    rename: 'pipelines:rename',
     activate: 'pipelines:activate',
     pause: 'pipelines:pause',
     runNow: 'pipelines:run-now',
@@ -127,6 +129,8 @@ export interface LiteApi {
     startChat(input: StartRunInput): Promise<RunSummary>
     send(id: string, text: string): Promise<void>
     interrupt(id: string): Promise<void>
+    /** Changes the name shown in Lite. Fails on an empty name. */
+    rename(id: string, name: string): Promise<void>
     /** Adds the denied tool to the pipeline and the run, then resumes the session (spec D6). */
     allowAndResume(id: string, tool: string): Promise<void>
     /** Deletes the run from Lite. Fails while a turn is running. */
@@ -147,6 +151,8 @@ export interface LiteApi {
     create(yaml: string): Promise<PipelineSummary>
     update(id: string, yaml: string): Promise<PipelineSummary>
     remove(id: string): Promise<void>
+    /** Changes only `name` in the YAML; an active pipeline keeps running. Fails on an invalid or taken name. */
+    rename(id: string, name: string): Promise<PipelineSummary>
     activate(id: string): Promise<void>
     pause(id: string): Promise<void>
     runNow(id: string): Promise<void>

@@ -3,6 +3,7 @@ import { ChevronRight, HandHelping, Trash2, Wrench } from 'lucide-react'
 import { chatItemsFromEvent, type ChatItem } from '@shared/chat'
 import { AI_PROVIDER_LABELS, readOnlyReason, type AiProviderId } from '@shared/ai-provider'
 import type { RunEventRecord, RunSummary } from '@shared/runs'
+import { InlineRename } from '../InlineRename'
 import { StatusBadge } from '../StatusBadge'
 import { TicketCard } from '../TicketCard'
 import { VerdictCard } from '../VerdictCard'
@@ -68,7 +69,7 @@ export function ChatView({ run, events, activeProvider }: { run: RunSummary; eve
     <div className="flex h-full flex-col bg-paper">
       <header className="flex items-center justify-between gap-4 border-b border-line bg-card px-5 py-3">
         <div className="min-w-0">
-          <div className="truncate font-semibold">{run.name}</div>
+          <InlineRename itemKey={run.id} value={run.name} onRename={(name) => window.lite.runs.rename(run.id, name)} onError={setError} />
           <div className="truncate font-mono text-[11px] text-muted">
             session {run.id} · {run.cwd}
           </div>
