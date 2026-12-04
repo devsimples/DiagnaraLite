@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, Bug, CircleDollarSign, Microscope, RefreshCw, Ticket, Workflow, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Bug, Microscope, RefreshCw, Ticket, Workflow, type LucideIcon } from 'lucide-react'
 import type { DashboardPipeline, DashboardStats } from '@shared/dashboard'
 import type { PipelineStatus } from '@shared/pipelines'
 import { BOARD_COLUMNS } from '@shared/signals'
@@ -125,7 +125,6 @@ function Dashboard({ stats: s, onNavigate, onOpenRun }: { stats: DashboardStats;
           tone={failing > 0 ? 'crit' : undefined}
           onClick={() => onNavigate('pipelines')}
         />
-        <Tile icon={CircleDollarSign} label="Claude cost, 7 days" value={`US$ ${s.costUsd.last7d.toFixed(2)}`} hint={`US$ ${s.costUsd.last30d.toFixed(2)} in 30 days`} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

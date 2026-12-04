@@ -33,7 +33,7 @@ describe('chatItemsFromEvent', () => {
 
   it('summarizes results', () => {
     const e = { type: 'result', subtype: 'success', is_error: false, result: 'feito', total_cost_usd: 0.01, num_turns: 3 }
-    expect(chatItemsFromEvent(e)).toEqual([{ kind: 'result', ok: true, text: 'feito', costUsd: 0.01, numTurns: 3 }])
+    expect(chatItemsFromEvent(e)).toEqual([{ kind: 'result', ok: true, text: 'feito' }])
   })
 
   it('marks subagent tool calls', () => {

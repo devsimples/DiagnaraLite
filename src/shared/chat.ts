@@ -4,7 +4,7 @@ export type ChatItem =
   | { kind: 'user_text'; text: string }
   | { kind: 'tool_use'; id: string; name: string; input: unknown; subagent: boolean }
   | { kind: 'tool_result'; toolUseId: string; text: string; isError: boolean }
-  | { kind: 'result'; ok: boolean; text?: string; costUsd?: number; numTurns?: number }
+  | { kind: 'result'; ok: boolean; text?: string }
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null
@@ -48,8 +48,6 @@ export function chatItemsFromEvent(event: unknown): ChatItem[] {
     const item: ChatItem = { kind: 'result', ok: event.is_error !== true && event.subtype === 'success' }
     const text = str(event.result)
     if (text !== undefined) item.text = text
-    if (typeof event.total_cost_usd === 'number') item.costUsd = event.total_cost_usd
-    if (typeof event.num_turns === 'number') item.numTurns = event.num_turns
     return [item]
   }
 

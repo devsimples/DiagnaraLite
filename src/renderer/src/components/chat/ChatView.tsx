@@ -19,7 +19,6 @@ type ToolPair = Extract<ChatItem, { kind: 'tool_use' }> & { result?: Extract<Cha
 type Row = Exclude<ChatItem, { kind: 'tool_use' } | { kind: 'tool_result' }> | ToolPair
 
 const REQUEST_HUMAN_TOOL = 'mcp__diagnara-lite__request_human'
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function buildRows(events: RunEventRecord[]): Row[] {
   const rows: Row[] = []
@@ -76,8 +75,6 @@ export function ChatView({ run, events, activeProvider }: { run: RunSummary; eve
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-3 text-xs text-muted">
-          {run.costUsd !== null && <span>US$ {run.costUsd.toFixed(4)}</span>}
-          {run.turns !== null && <span>{plural(run.turns, 'turn')}</span>}
           <StatusBadge status={run.status} live={run.live} />
           {run.status !== 'running' && <DeleteRunButton runId={run.id} onError={setError} />}
         </div>
@@ -172,8 +169,6 @@ function RowView({ row }: { row: Row }) {
       return (
         <div className={`text-xs ${row.ok ? 'text-muted' : 'text-[#9a6a06]'}`}>
           {row.ok ? 'Turn completed' : 'Turn ended with an error'}
-          {row.numTurns !== undefined && ` · ${plural(row.numTurns, 'turn')}`}
-          {row.costUsd !== undefined && ` · US$ ${row.costUsd.toFixed(4)}`}
         </div>
       )
   }

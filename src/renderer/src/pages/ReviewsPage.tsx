@@ -97,7 +97,6 @@ function ReviewDetail({ review: r, onOpenRun }: { review: ReviewSummary; onOpenR
           <p className="text-sm text-muted">
             {new Date(r.windowStart).toLocaleString()} to {new Date(r.windowEnd).toLocaleString()}
             {pc?.windowReason ? ` (${pc.windowReason})` : ''}
-            {r.costUsd !== null ? ` · $${r.costUsd.toFixed(2)}` : ''}
           </p>
         </div>
         <div className="flex gap-2">

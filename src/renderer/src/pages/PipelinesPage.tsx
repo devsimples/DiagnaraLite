@@ -268,7 +268,6 @@ function PipelineEditor(props: { pipeline?: PipelineSummary; initialYaml: string
                 <th>Started</th>
                 <th>Status</th>
                 <th>Findings</th>
-                <th>Cost</th>
               </tr>
             </thead>
             <tbody className="[&_td]:border-b [&_td]:border-line [&_td]:py-1.5">
@@ -277,12 +276,11 @@ function PipelineEditor(props: { pipeline?: PipelineSummary; initialYaml: string
                   <td title={new Date(r.createdAt).toLocaleString()}>{relativeTime(r.createdAt)}</td>
                   <td className={r.status === 'failed' ? 'text-crit' : r.status === 'done' ? 'text-[#0d7a4d]' : 'text-muted'}>{r.error ?? r.status.replace(/_/g, ' ')}</td>
                   <td>{r.result ? `${r.result.findings.length} (${r.result.findings.filter((f) => f.status === 'proven').length} proven)` : '–'}</td>
-                  <td>{r.costUsd !== null ? `$${r.costUsd.toFixed(2)}` : '–'}</td>
                 </tr>
               ))}
               {reviews.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="text-muted">
+                  <td colSpan={3} className="text-muted">
                     No reviews yet. Activate the pipeline to follow its schedule, or run a review now. The Reviews page shows each report.
                   </td>
                 </tr>

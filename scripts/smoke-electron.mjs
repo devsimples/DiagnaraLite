@@ -83,7 +83,7 @@ if (scenario === 'chat') {
     await waitStatus(page, id, ['completed'])
     await shot('02-first-reply')
     await say(page, 'Now reply only: second message ok')
-    await waitText(page, 'Turn completed · 1 turn · US$')
+    await waitText(page, 'Turn completed')
     await waitStatus(page, id, ['completed'])
     await shot('03-follow-up')
     console.log('--- chat ---\n' + (await page.innerText('section')).slice(0, 1500))

@@ -51,7 +51,6 @@ export const PROVIDER_CAPABILITIES: { key: string; label: string; support: Recor
   { key: 'verdict', label: 'Structured verdict', support: { 'claude-code': 'yes', copilot: 'yes' }, note: { copilot: 'Through a Lite tool' } },
   { key: 'maxTurns', label: 'Max turns', support: { 'claude-code': 'yes', copilot: 'yes' }, note: { copilot: 'Enforced by Lite' } },
   { key: 'maxBudgetUsd', label: 'Max budget (USD)', support: { 'claude-code': 'yes', copilot: 'no' } },
-  { key: 'cost', label: 'Cost tracking', support: { 'claude-code': 'yes', copilot: 'no' } },
   { key: 'usageLimit', label: 'Pause on usage limit', support: { 'claude-code': 'yes', copilot: 'limited' } },
   { key: 'sessionName', label: 'Session name in history', support: { 'claude-code': 'yes', copilot: 'no' } },
   { key: 'mcpListing', label: 'MCP server listing', support: { 'claude-code': 'yes', copilot: 'limited' } },
