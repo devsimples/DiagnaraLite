@@ -87,9 +87,7 @@ async function loadRunStats(orm: Orm, now: Date) {
     orm.select({ key: runs.status, n: count() }).from(runs).where(isInvestigation).groupBy(runs.status),
     orm
       .select({
-        investigations7d: sql<number>`count(*) filter (where ${isInvestigation} and ${runs.createdAt} >= ${since7d})`,
-        cost7d: sql<number>`coalesce(sum(${runs.costUsd}) filter (where ${runs.createdAt} >= ${since7d}), 0)`,
-        cost30d: sql<number>`coalesce(sum(${runs.costUsd}), 0)`
+        investigations7d: sql<number>`count(*) filter (where ${isInvestigation} and ${runs.createdAt} >= ${since7d})`
       })
       .from(runs)
       .where(gte(runs.createdAt, new Date(now.getTime() - 30 * DAY))),
@@ -103,7 +101,6 @@ async function loadRunStats(orm: Orm, now: Date) {
 
   return {
     investigations: { statuses: countBy(statusRows), last7d: Number(totals?.investigations7d ?? 0) },
-    costUsd: { last7d: Number(totals?.cost7d ?? 0), last30d: Number(totals?.cost30d ?? 0) },
     attention: attentionRows.map((r) => ({ ...r, status: r.status as RunStatus, createdAt: r.createdAt.toISOString() }))
   } satisfies Partial<DashboardStats>
 }

@@ -60,11 +60,11 @@ beforeAll(async () => {
 
   waitingRunId = randomUUID()
   await db.orm.insert(runs).values([
-    { id: randomUUID(), name: 'inv done', kind: 'investigation', status: 'completed', cwd: '/', costUsd: 1.5, createdAt: ago(2 * DAY) },
-    { id: waitingRunId, name: 'inv waiting', kind: 'investigation', status: 'waiting_human', cwd: '/', costUsd: 0.25, createdAt: ago(HOUR) },
-    { id: randomUUID(), name: 'inv old', kind: 'investigation', status: 'failed', cwd: '/', costUsd: 4, createdAt: ago(10 * DAY) },
-    { id: randomUUID(), name: 'chat', kind: 'general_chat', status: 'needs_attention', cwd: '/', costUsd: 0.5, createdAt: ago(3 * HOUR) },
-    { id: randomUUID(), name: 'ancient', kind: 'general_chat', status: 'completed', cwd: '/', costUsd: 100, createdAt: ago(40 * DAY) }
+    { id: randomUUID(), name: 'inv done', kind: 'investigation', status: 'completed', cwd: '/', createdAt: ago(2 * DAY) },
+    { id: waitingRunId, name: 'inv waiting', kind: 'investigation', status: 'waiting_human', cwd: '/', createdAt: ago(HOUR) },
+    { id: randomUUID(), name: 'inv old', kind: 'investigation', status: 'failed', cwd: '/', createdAt: ago(10 * DAY) },
+    { id: randomUUID(), name: 'chat', kind: 'general_chat', status: 'needs_attention', cwd: '/', createdAt: ago(3 * HOUR) },
+    { id: randomUUID(), name: 'ancient', kind: 'general_chat', status: 'completed', cwd: '/', createdAt: ago(40 * DAY) }
   ])
 
   stats = await loadDashboardStats(db.orm, NOW)
@@ -112,11 +112,6 @@ describe('loadDashboardStats', () => {
 
   it('counts investigations per status and in the last 7 days, leaving chats out', () => {
     expect(stats.investigations).toEqual({ statuses: { completed: 1, waiting_human: 1, failed: 1 }, last7d: 2 })
-  })
-
-  it('sums the Claude cost of every run in the last 7 and 30 days', () => {
-    expect(stats.costUsd.last7d).toBeCloseTo(2.25)
-    expect(stats.costUsd.last30d).toBeCloseTo(6.25)
   })
 
   it('lists runs that need the engineer, newest first', () => {

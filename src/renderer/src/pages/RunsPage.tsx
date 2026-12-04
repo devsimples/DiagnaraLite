@@ -120,7 +120,6 @@ function RunRowBody({ run, activeProvider }: { run: RunSummary; activeProvider?:
       {run.verdict && <div className="truncate text-xs text-muted">{run.verdict.title}</div>}
       <div className="mt-1 flex items-center gap-2">
         <StatusBadge status={run.status} live={run.live} />
-        {run.costUsd !== null && <span className="text-[11px] text-muted">US$ {run.costUsd.toFixed(3)}</span>}
         {readOnly && (
           <span title={readOnly} className="rounded border border-line bg-card px-1.5 text-[10px] text-muted">
             {run.provider ? AI_PROVIDER_LABELS[run.provider] : ''} · Read-only

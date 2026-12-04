@@ -17,8 +17,7 @@ const base: ReviewSummary = {
   error: null,
   precheck: null,
   result: null,
-  reportMarkdown: null,
-  costUsd: 3
+  reportMarkdown: null
 }
 
 const finding = (status: 'proven' | 'suspected') => ({ status }) as CheckedFinding

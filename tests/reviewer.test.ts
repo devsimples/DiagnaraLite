@@ -151,7 +151,7 @@ describe('Reviewer', () => {
     await settle()
 
     const done = await reviewer.get(reviewId)
-    expect(done).toMatchObject({ status: 'done', reportMarkdown: '# Weekly review\n\nTwo holes left.', costUsd: 1.5 })
+    expect(done).toMatchObject({ status: 'done', reportMarkdown: '# Weekly review\n\nTwo holes left.' })
     expect(done?.result?.proposedNoise).toEqual([{ attribute: 'tenant', value: 'e2e-bot', reason: 'automation' }])
     const card = (await signatures.search({ text: 'PUT returns 409' }))[0]
     expect(card).toMatchObject({ kind: 'finding', status: 'new', fingerprint: `finding:${p.name}:put-409`, firstPipelineId: p.id })

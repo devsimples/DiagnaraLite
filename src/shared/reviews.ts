@@ -133,5 +133,4 @@ export interface ReviewSummary {
   precheck: PrecheckSnapshot | null
   result: ReviewResult | null
   reportMarkdown: string | null
-  costUsd: number | null
 }

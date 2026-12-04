@@ -44,8 +44,6 @@ export interface DashboardStats {
     /** Investigations created in the last 7 days. */
     last7d: number
   }
-  /** Claude cost reported by every run, chats included. */
-  costUsd: { last7d: number; last30d: number }
   /** Runs waiting for an answer or flagged for review, newest first. */
   attention: DashboardAttentionRun[]
   pipelines: DashboardPipeline[]

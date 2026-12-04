@@ -167,7 +167,6 @@ access:
   check(done?.precheck?.series.some((s) => s.env === 'prod' && s.changed), 'the pre-check saw the prod series move')
   check(calls.includes('GET /api/v1/dashboard/smk-abc-123') && calls.includes('GET /api/v1/query'), 'the pre-check read the dashboard and its metric through the REST API')
   check(done?.result?.findings.find((f) => f.id === 'slow-inventory-calls')?.status === 'suspected', 'a proven finding without evidence is lowered to suspected')
-  check(done?.costUsd === 0.42, 'the review shows the session cost')
 
   const prompt = existsSync(promptLog) ? readFileSync(promptLog, 'utf8') : ''
   check(prompt.includes('Weekly release-readiness review of checkout.') && prompt.includes('Evidence bar'), 'the session got the pipeline prompt and the evidence bar')

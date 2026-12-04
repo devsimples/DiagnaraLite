@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import type { PrecheckSnapshot, ReviewResult, ReviewStatus, ReviewSummary } from '@shared/reviews'
 import type { Orm } from '../db/client'
-import { pipelines, reviews, runs } from '../db/schema'
+import { pipelines, reviews } from '../db/schema'
 
 export interface ReviewPatch {
   status?: ReviewStatus
@@ -20,13 +20,12 @@ const COVERED: ReviewStatus[] = ['done', 'skipped_no_changes']
 
 const columns = {
   review: reviews,
-  pipelineName: pipelines.name,
-  costUsd: runs.costUsd
+  pipelineName: pipelines.name
 }
 
-type Row = { review: typeof reviews.$inferSelect; pipelineName: string | null; costUsd: number | null }
+type Row = { review: typeof reviews.$inferSelect; pipelineName: string | null }
 
-const toSummary = ({ review: r, pipelineName, costUsd }: Row): ReviewSummary => ({
+const toSummary = ({ review: r, pipelineName }: Row): ReviewSummary => ({
   id: r.id,
   pipelineId: r.pipelineId,
   pipelineName,
@@ -41,8 +40,7 @@ const toSummary = ({ review: r, pipelineName, costUsd }: Row): ReviewSummary => 
   error: r.error,
   precheck: (r.precheck as PrecheckSnapshot | null) ?? null,
   result: (r.result as ReviewResult | null) ?? null,
-  reportMarkdown: r.reportMarkdown,
-  costUsd
+  reportMarkdown: r.reportMarkdown
 })
 
 /** Rows of the `reviews` table (ADR 0011). */
@@ -122,6 +120,6 @@ export class ReviewRepository {
   }
 
   private select() {
-    return this.orm.select(columns).from(reviews).leftJoin(pipelines, eq(pipelines.id, reviews.pipelineId)).leftJoin(runs, eq(runs.id, reviews.runId)).$dynamic()
+    return this.orm.select(columns).from(reviews).leftJoin(pipelines, eq(pipelines.id, reviews.pipelineId)).$dynamic()
   }
 }
