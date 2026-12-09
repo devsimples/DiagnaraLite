@@ -45,6 +45,7 @@ const signature: SignatureSummary = {
   errorKind: 'NullPointerException',
   normalizedMessage: 'order <n> has no id',
   occurrences: 7,
+  createdAt: '2026-11-18T10:01:00.000Z',
   firstSeen: '2026-11-18T10:00:00.000Z',
   lastSeen: '2026-11-18T10:05:00.000Z',
   baseline: false,

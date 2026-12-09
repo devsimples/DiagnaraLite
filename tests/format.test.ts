@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compactNumber, modelLabel, relativeTime } from '../src/renderer/src/components/format'
+import { compactNumber, dateTime, modelLabel, relativeTime } from '../src/renderer/src/components/format'
 
 const now = new Date('2026-11-18T10:00:00Z').getTime()
 
@@ -34,5 +34,16 @@ describe('modelLabel with other ids', () => {
     expect(modelLabel('claude-haiku-4-5-20251001')).toBe('Haiku 4.5')
     expect(modelLabel('claude-opus-5')).toBe('Opus 5')
     expect(modelLabel('gpt-5.1')).toBe('gpt-5.1')
+  })
+})
+
+describe('dateTime', () => {
+  it('shows the local date and time to the minute', () => {
+    expect(dateTime(new Date(2026, 11, 9, 14, 7, 59).toISOString())).toBe('2026-12-09 14:07')
+    expect(dateTime(new Date(2026, 0, 2, 3, 4).toISOString())).toBe('2026-01-02 03:04')
+  })
+
+  it('says never without a time', () => {
+    expect(dateTime(null)).toBe('never')
   })
 })

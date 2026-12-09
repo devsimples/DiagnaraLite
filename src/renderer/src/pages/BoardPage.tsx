@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, FunnelX, Microscope, RotateCcw, SquareArrowOutUpRight, X } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, FunnelX, MessagesSquare, Microscope, RotateCcw, SquareArrowOutUpRight, X } from 'lucide-react'
 import { BOARD_COLUMNS, type LogEvent, type SignatureStatus, type SignatureSummary } from '@shared/signals'
 import { ALL, applyBoardView, boardFilterOptions, type BoardFilter, type BoardSort, type BoardView } from '../components/board-view'
 import { Sparkline } from '../components/Sparkline'
 import { useBoardView } from '../store/board'
-import { compactNumber, relativeTime } from '../components/format'
+import { compactNumber, dateTime, relativeTime } from '../components/format'
+import { useRuns } from '../store/runs'
 import { TicketCard } from '../components/TicketCard'
 import { SeverityBadge, VerdictCard, VerdictLabel } from '../components/VerdictCard'
 
@@ -220,11 +221,12 @@ function SignatureCard({ signature: s, onOpen }: { signature: SignatureSummary; 
         </>
       )}
       <div className="mt-2 flex items-end justify-between gap-2">
-        <div className="text-[11px] text-muted">
+        <div className="whitespace-nowrap text-[11px] text-muted">
           <div>
             <span className="font-semibold text-ink">{compactNumber(s.occurrences)}</span> {s.occurrences === 1 ? 'time' : 'times'}
           </div>
-          <div>last {relativeTime(s.lastSeen)}</div>
+          <div title={`Last seen ${dateTime(s.lastSeen)}`}>last {relativeTime(s.lastSeen)}</div>
+          <div title={`First seen ${dateTime(s.firstSeen)}`}>created {dateTime(s.createdAt)}</div>
         </div>
         <Sparkline values={s.recentHits} width={110} height={26} />
       </div>
@@ -236,6 +238,20 @@ function SignatureDrawer({ signature: s, onClose, onOpenRun }: { signature: Sign
   const [samples, setSamples] = useState<LogEvent[]>([])
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
+  const [chatting, setChatting] = useState(false)
+  const chat = async () => {
+    setError(null)
+    setChatting(true)
+    try {
+      const run = await window.lite.signatures.chat(s.id)
+      useRuns.getState().upsertRun(run)
+      onOpenRun(run.id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+    } finally {
+      setChatting(false)
+    }
+  }
   const investigate = async () => {
     setError(null)
     setStarting(true)
@@ -271,10 +287,11 @@ function SignatureDrawer({ signature: s, onClose, onOpenRun }: { signature: Sign
             <X className="size-4" />
           </button>
         </header>
-        <div className="grid grid-cols-3 gap-3 border-b border-line px-5 py-3 text-xs">
+        <div className="grid grid-cols-4 gap-3 border-b border-line px-5 py-3 text-xs">
           <Fact label="Occurrences" value={compactNumber(s.occurrences)} />
-          <Fact label="First seen" value={relativeTime(s.firstSeen)} />
-          <Fact label="Last seen" value={relativeTime(s.lastSeen)} />
+          <Fact label="Created" value={dateTime(s.createdAt)} hint={relativeTime(s.createdAt)} />
+          <Fact label="First seen" value={dateTime(s.firstSeen)} hint={relativeTime(s.firstSeen)} />
+          <Fact label="Last seen" value={dateTime(s.lastSeen)} hint={relativeTime(s.lastSeen)} />
         </div>
         <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
           {s.latestRunId && (
@@ -287,6 +304,9 @@ function SignatureDrawer({ signature: s, onClose, onOpenRun }: { signature: Sign
               <Microscope className="size-3.5" /> {s.verdict ? 'Investigate again' : 'Investigate'}
             </ActionButton>
           )}
+          <ActionButton onClick={() => void chat()} disabled={chatting}>
+            <MessagesSquare className="size-3.5" /> {chatting ? 'Opening chat…' : 'Chat about this'}
+          </ActionButton>
           {!closed && (
             <>
               <ActionButton onClick={() => void setStatus('resolved')}>Mark resolved</ActionButton>
@@ -322,11 +342,12 @@ function SignatureDrawer({ signature: s, onClose, onOpenRun }: { signature: Sign
   )
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div>
       <div className="text-muted">{label}</div>
       <div className="text-sm font-medium text-ink">{value}</div>
+      {hint && <div className="text-muted">{hint}</div>}
     </div>
   )
 }

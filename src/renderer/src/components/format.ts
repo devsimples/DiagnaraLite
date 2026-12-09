@@ -17,6 +17,14 @@ export function relativeTime(iso: string | null, now = Date.now()): string {
   return 'now'
 }
 
+/** Local date and time to the minute, like `2026-12-09 14:07`. */
+export function dateTime(iso: string | null): string {
+  if (!iso) return 'never'
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 export function compactNumber(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
   if (n >= 10_000) return `${Math.round(n / 1000)}k`

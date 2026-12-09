@@ -53,6 +53,7 @@ function toSummary(row: Row, recentHits: number[] = []): SignatureSummary {
     errorKind: row.errorKind,
     normalizedMessage: row.normalizedMessage,
     occurrences: row.occurrences,
+    createdAt: row.createdAt.toISOString(),
     firstSeen: row.firstSeen.toISOString(),
     lastSeen: row.lastSeen.toISOString(),
     baseline: row.baseline,

@@ -78,6 +78,23 @@ try {
   await page.click('button:has-text("Reset")')
   await sleep(200)
   check((await visible()).length === 4 && (await visible())[0] === 'npe in checkout prod', 'reset goes back to every signature, newest first')
+
+  const stamp = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/
+  check(stamp.test(await page.locator('section').first().locator('text=/^created /').first().textContent()), 'cards show when they were created')
+  await page.click('text=npe in checkout prod')
+  const created = page.locator('aside div:has(> div:text-is("Created"))')
+  check(stamp.test(await created.textContent()), 'the drawer shows the date and time the card was created')
+  await shot('74-board-drawer-dates')
+
+  // Starts a real Claude session with the card's facts; it is stopped right away.
+  await page.click('button:has-text("Chat about this")')
+  await page.waitForSelector('text=chat · npe in checkout prod', { timeout: 15_000 })
+  // The first message shows once Claude echoes it back, like any new chat.
+  const seeded = await page.waitForSelector("text=Let's investigate this board card together", { timeout: 60_000 }).then(() => true, () => false)
+  check(seeded, 'Chat about this opens a chat seeded with the card')
+  await shot('75-board-card-chat')
+  const stop = page.locator('button[title="Stop"], button[aria-label="Stop"]')
+  if (await stop.count()) await stop.first().click()
 } finally {
   await app.close()
   await db.drop()

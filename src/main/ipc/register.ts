@@ -112,6 +112,10 @@ export function registerIpc(bootstrap: Bootstrap, layout: { resourcesDir: string
     if (!bootstrap.investigator) throw new Error('the environment is not ready yet, see Settings')
     return bootstrap.investigator.investigate(id)
   })
+  ipcMain.handle(IPC.signatures.chat, (_e, id: string) => {
+    if (!bootstrap.investigator) throw new Error('the environment is not ready yet, see Settings')
+    return bootstrap.investigator.chat(id)
+  })
   ipcMain.handle(IPC.dashboard.stats, () => bootstrap.dashboardStats())
   ipcMain.handle(IPC.reviews.list, (_e, pipelineId?: string) => (bootstrap.reviewer ? bootstrap.reviewer.list(100, pipelineId) : []))
   ipcMain.handle(IPC.reviews.get, async (_e, id: string) => (bootstrap.reviewer ? ((await bootstrap.reviewer.get(id)) ?? null) : null))

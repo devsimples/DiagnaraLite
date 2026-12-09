@@ -166,7 +166,9 @@ describe('Reviewer', () => {
   it('starts a review when the schedule passed since activation, once', async () => {
     const p = await activeReview()
     // Activated last week, so this Monday 08:00 is due.
-    await db.orm.execute(`update pipelines set updated_at = now() - interval '5 days' where id = '${p.id}'`)
+    // From the test clock, not the database's: the real date keeps moving past it.
+    const activated = new Date(now.getTime() - 5 * 86_400_000).toISOString()
+    await db.orm.execute(`update pipelines set updated_at = '${activated}' where id = '${p.id}'`)
     await reviewer.check()
     await reviewer.check()
     await settle()

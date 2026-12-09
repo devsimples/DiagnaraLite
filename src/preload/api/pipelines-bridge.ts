@@ -24,6 +24,7 @@ export const signaturesBridge = {
   samples: (id) => ipcRenderer.invoke(IPC.signatures.samples, id),
   setStatus: (id, status) => ipcRenderer.invoke(IPC.signatures.setStatus, id, status),
   investigate: (id) => ipcRenderer.invoke(IPC.signatures.investigate, id),
+  chat: (id) => ipcRenderer.invoke(IPC.signatures.chat, id),
   onChanged: (cb) => subscribe<void>(IPC.signatures.changed, () => cb())
 } satisfies LiteApi['signatures']
 

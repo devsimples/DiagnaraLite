@@ -59,6 +59,8 @@ export interface SignatureSummary {
   errorKind: string | null
   normalizedMessage: string
   occurrences: number
+  /** When Lite recorded the card. `firstSeen` is when the error first happened. */
+  createdAt: string
   firstSeen: string
   lastSeen: string
   baseline: boolean

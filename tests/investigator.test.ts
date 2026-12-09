@@ -258,6 +258,21 @@ describe('Investigator', () => {
     expect((await runs.latestForSignature(sig!.id))?.status).toBe('running')
   })
 
+  it('opens a guided chat about a card without taking it from the investigation queue', async () => {
+    const pipelineId = await newPipeline(manualInvestigation)
+    const [sig] = await newSignatures(pipelineId, 1)
+    const run = await investigator.chat(sig!.id)
+    await settle()
+
+    expect(run).toMatchObject({ kind: 'general_chat', signatureId: null, cwd: '/app', name: `chat · ${sig!.normalizedMessage}` })
+    expect(launcher.last.spec).toMatchObject({ mode: 'start', cwd: '/app' })
+    expect(launcher.last.sent[0]).toContain('step by step')
+    expect(launcher.last.sent[0]).toContain(`- Card id: ${sig!.id}`)
+    expect(launcher.last.sent[0]).toMatch(/- Pipeline: inv-\d+/)
+    expect(launcher.last.sent[0]).toContain(`boom ${sig!.normalizedMessage.split(' ')[1]}`)
+    expect((await signatures.get(sig!.id))?.status).toBe('new')
+  })
+
   it('pauses the queue while the usage limit is reached', async () => {
     make(2, 60_000)
     const pipelineId = await newPipeline()
