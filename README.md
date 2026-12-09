@@ -26,6 +26,34 @@ Diagnara Lite does that watching for you. It runs on your machine, uses the Clau
 - **Pipelines are created by chatting.** Ask for "a pipeline that watches orders-api in production and opens a ticket when it finds a bug". Claude sets it up, tests it against real logs, and shows you the permissions it needs before you activate it.
 - **It's built to stay open for hours.** You get a bug board, desktop notifications and an alert sound for new errors.
 
+## Screenshots
+
+The company, services, errors and tickets below are made up.
+
+**Ask about an incident.** The chat checks the board, the logs and the metrics, and tells you what is hurting and why.
+
+![The chat explaining a drop in checkout conversion](docs/screenshots/chat-incident.png)
+
+**The error board.** Each card is one error signature, however many times it fires, from New to Closed.
+
+![Error board with cards grouped by status](docs/screenshots/error-board.png)
+
+**Verdict and ticket.** An investigation ends with the probable cause, the evidence and a suggested fix, and files the ticket.
+
+![Investigation verdict with evidence and the linked ticket](docs/screenshots/investigation-verdict.png)
+
+**Pipelines by chatting.** Claude writes the pipeline, tests it against real logs without spending tokens, and waits for you to click Activate.
+
+![A pipeline created in the chat, with its test and the Activate button](docs/screenshots/pipeline-by-chat.png)
+
+**It asks when it is stuck.** An investigation that needs a human waits for your answer, then continues.
+
+![An investigation asking the engineer a question](docs/screenshots/asks-for-help.png)
+
+**Overview.** Errors over time, verdicts, the noisiest services and the health of each pipeline.
+
+![Overview dashboard](docs/screenshots/overview.png)
+
 ## How it works
 
 ```mermaid
