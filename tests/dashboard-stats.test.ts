@@ -72,9 +72,9 @@ beforeAll(async () => {
 afterAll(async () => db.close())
 
 describe('loadDashboardStats', () => {
-  it('counts signatures per status and the ticketed ones', () => {
+  it('counts signatures per status', () => {
     expect(stats.signatureStatuses).toEqual({ new: 1, ticketed: 1, not_a_bug: 1, baseline: 1, resolved: 1 })
-    expect(stats.ticketed).toBe(1)
+    expect(stats).not.toHaveProperty('ticketed')
   })
 
   it('sums occurrences per hour over the last 24 hours, oldest first, with empty hours as zero', () => {
