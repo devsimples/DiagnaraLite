@@ -11,6 +11,7 @@ import type { PipelineRepository } from '../pipelines/repo'
 import { formatStamp, type RateLimitMessage, type RunDeletedMessage, type RunEngine } from '../runs/engine'
 import type { RunRepository } from '../runs/repo'
 import type { SignatureQuery, SignatureStore } from '../signatures/store'
+import { cardChatName, cardChatPrompt } from '../signatures/chat-prompt'
 import { buildInvestigationLaunch } from './session'
 import { parseVerdict, signatureStatusForVerdict } from './verdict'
 
@@ -137,6 +138,18 @@ export class Investigator extends EventEmitter {
     this.emit('signatures-changed')
     this.pump()
     return id
+  }
+
+  /**
+   * Engineer asked to talk about a card from the board: a general chat seeded with what the card knows.
+   * It is not tied to the card, so the card stays where it is and Investigate keeps working.
+   */
+  async chat(signatureId: string): Promise<RunSummary> {
+    const signature = await this.o.signatures.get(signatureId)
+    if (!signature) throw new Error('signature not found')
+    const pipelineName = signature.firstPipelineId ? ((await this.o.pipelines.get(signature.firstPipelineId))?.name ?? null) : null
+    const samples = await this.o.signatures.samples(signatureId)
+    return this.o.engine.startChat({ prompt: cardChatPrompt({ signature, samples, pipelineName }), name: cardChatName(signature) })
   }
 
   /** The link_ticket tool: the ticket now exists, so the signature is ticketed (spec D4). */

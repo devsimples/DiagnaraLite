@@ -50,7 +50,9 @@ export const signatures = pgTable('signatures', {
   /** Query that tells whether a finding is still live, run by the next pre-check. */
   recheck: jsonb('recheck'),
   /** Version that carries the fix of a finding, when known. */
-  fixVersion: text('fix_version')
+  fixVersion: text('fix_version'),
+  /** When Lite recorded the card. Rows from before this column take their first_seen. */
+  createdAt: createdAt()
 })
 
 export const signatureHits = pgTable(

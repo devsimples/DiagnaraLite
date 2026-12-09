@@ -15,7 +15,7 @@ import type { SandboxIssue } from './tickets'
  * Bump when LiteApi changes. In `npm run dev` the renderer reloads on its own but the preload does not,
  * so the renderer compares this with the preload's copy and asks for a restart instead of failing.
  */
-export const API_VERSION = 14
+export const API_VERSION = 15
 
 /** Channel names shared by main and preload so they cannot drift. */
 export const IPC = {
@@ -63,6 +63,7 @@ export const IPC = {
     samples: 'signatures:samples',
     setStatus: 'signatures:set-status',
     investigate: 'signatures:investigate',
+    chat: 'signatures:chat',
     changed: 'signatures:changed'
   },
   logSources: {
@@ -170,6 +171,8 @@ export interface LiteApi {
     setStatus(id: string, status: SignatureStatus): Promise<void>
     /** Queues an investigation now. Returns the run id, or the open run that already covers it. */
     investigate(id: string): Promise<string>
+    /** Starts a guided chat seeded with the card's facts. The card stays where it is. */
+    chat(id: string): Promise<RunSummary>
     onChanged(cb: () => void): Unsubscribe
   }
   /** Settings > Log sources (spec 002). The list itself comes in SystemStatus.logSources. Keys go in, never out. */

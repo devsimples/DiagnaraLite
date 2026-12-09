@@ -12,6 +12,7 @@ function sig(id: string, over: Partial<SignatureSummary> = {}): SignatureSummary
     errorKind: null,
     normalizedMessage: `message ${id}`,
     occurrences: 1,
+    createdAt: '2026-11-20T10:00:00Z',
     firstSeen: '2026-11-20T10:00:00Z',
     lastSeen: '2026-11-20T10:00:00Z',
     baseline: false,

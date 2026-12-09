@@ -32,6 +32,10 @@ describe('SignatureStore.ingest', () => {
     expect(first.created.map((s) => s.fingerprint)).toEqual(['f1'])
     expect(first.created[0]).toMatchObject({ status: 'new', occurrences: 2, baseline: false, service: 'svc' })
 
+    // When Lite recorded the card, not when the error happened.
+    const recordedAt = Date.parse(first.created[0]!.createdAt)
+    expect(Math.abs(recordedAt - Date.now())).toBeLessThan(60_000)
+
     const second = await store.ingest(pipelineId, [group('f1', [ev('c', '2026-11-18T10:05:00Z')])], { baseline: false })
     expect(second.created).toEqual([])
     const [sig] = await store.list({ limit: 10 })
