@@ -37,8 +37,6 @@ export interface DashboardStats {
   topServices: { service: string; occurrences: number; signatures: number }[]
   /** Latest verdict of each signature. */
   verdicts: Partial<Record<Verdict['verdict'], number>>
-  /** Signatures with a linked ticket. */
-  ticketed: number
   investigations: {
     statuses: Partial<Record<RunStatus, number>>
     /** Investigations created in the last 7 days. */

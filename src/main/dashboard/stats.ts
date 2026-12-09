@@ -43,9 +43,8 @@ async function loadSignatureStats(orm: Orm, now: Date) {
   const verdictOf = sql<string | null>`${signatures.verdict} ->> 'verdict'`
   const days = lastLocalDays(now, DAYS_CHARTED)
 
-  const [statusRows, [ticketed], hourRows, firstSeenRows, serviceRows, verdictRows] = await Promise.all([
+  const [statusRows, hourRows, firstSeenRows, serviceRows, verdictRows] = await Promise.all([
     orm.select({ key: signatures.status, n: count() }).from(signatures).groupBy(signatures.status),
-    orm.select({ n: count() }).from(signatures).where(isNotNull(signatures.jiraKey)),
     orm.select({ hour: hourOf, n: occurrences }).from(signatureHits).where(hitsSince).groupBy(hourOf),
     orm
       .select({ firstSeen: signatures.firstSeen })
@@ -74,8 +73,7 @@ async function loadSignatureStats(orm: Orm, now: Date) {
     }),
     dailyNewSignatures: days.keys.map((day) => ({ day, count: perDay.get(day) ?? 0 })),
     topServices: serviceRows.map((r) => ({ service: r.service, occurrences: Number(r.occurrences), signatures: Number(r.signatures) })),
-    verdicts: countBy(verdictRows),
-    ticketed: Number(ticketed?.n ?? 0)
+    verdicts: countBy(verdictRows)
   } satisfies Partial<DashboardStats>
 }
 

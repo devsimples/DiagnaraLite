@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, Bug, Microscope, RefreshCw, Ticket, Workflow, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Bug, Microscope, RefreshCw, Workflow, type LucideIcon } from 'lucide-react'
 import type { DashboardPipeline, DashboardStats } from '@shared/dashboard'
 import type { PipelineStatus } from '@shared/pipelines'
 import { BOARD_COLUMNS } from '@shared/signals'
@@ -105,7 +105,7 @@ function Dashboard({ stats: s, onNavigate, onOpenRun }: { stats: DashboardStats;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile icon={Bug} label="New errors" value={newErrors} hint={regressions > 0 ? `${regressions} ${regressions === 1 ? 'regression' : 'regressions'}` : 'waiting for triage'} onClick={() => onNavigate('board')} />
         <Tile icon={Microscope} label="Investigating" value={activeInvestigations} hint={`${s.investigations.last7d} started in 7 days`} onClick={() => onNavigate('runs')} />
         <Tile
@@ -116,7 +116,6 @@ function Dashboard({ stats: s, onNavigate, onOpenRun }: { stats: DashboardStats;
           tone={s.attention.length > 0 ? 'warn' : undefined}
           onClick={() => onNavigate('runs')}
         />
-        <Tile icon={Ticket} label="Ticketed" value={s.ticketed} hint="signatures with a ticket" onClick={() => onNavigate('board')} />
         <Tile
           icon={Workflow}
           label="Active pipelines"

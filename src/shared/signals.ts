@@ -45,8 +45,7 @@ export const BOARD_COLUMNS: { title: string; statuses: SignatureStatus[] }[] = [
   { title: 'New', statuses: ['new', 'regression', 'suspected'] },
   { title: 'Investigating', statuses: ['investigating'] },
   { title: 'Triaged', statuses: ['triaged'] },
-  { title: 'Ticketed', statuses: ['ticketed'] },
-  { title: 'Closed', statuses: ['resolved', 'quiet', 'ignored', 'not_a_bug', 'duplicate'] }
+  { title: 'Closed', statuses: ['ticketed', 'resolved', 'quiet', 'ignored', 'not_a_bug', 'duplicate'] }
 ]
 
 export interface SignatureSummary {
