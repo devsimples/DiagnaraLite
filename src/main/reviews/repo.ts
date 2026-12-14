@@ -14,7 +14,8 @@ export interface ReviewPatch {
   finishedAt?: Date
 }
 
-const OPEN: ReviewStatus[] = ['prechecking', 'reviewing']
+/** A review still in progress: its pre-check or its Claude session has not finished. */
+export const OPEN_REVIEW_STATUSES: ReviewStatus[] = ['prechecking', 'reviewing']
 /** A review whose window counts as covered: the next one starts where it ended. */
 const COVERED: ReviewStatus[] = ['done', 'skipped_no_changes']
 
@@ -80,7 +81,7 @@ export class ReviewRepository {
   /** The review of this pipeline still in its pre-check or its Claude session. */
   async open(pipelineId: string): Promise<ReviewSummary | undefined> {
     const [row] = await this.select()
-      .where(and(eq(reviews.pipelineId, pipelineId), inArray(reviews.status, OPEN)))
+      .where(and(eq(reviews.pipelineId, pipelineId), inArray(reviews.status, OPEN_REVIEW_STATUSES)))
       .orderBy(desc(reviews.createdAt))
       .limit(1)
     return row ? toSummary(row) : undefined

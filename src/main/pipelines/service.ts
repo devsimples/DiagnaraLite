@@ -176,7 +176,7 @@ export class PipelineService extends EventEmitter {
 
   async list(): Promise<PipelineSummary[]> {
     const list = await this.repo.list()
-    return list.map((p) => ({ ...p, nextRunAt: this.nextRunOf(p) }))
+    return list.map((p) => ({ ...p, nextRunAt: this.nextRunOf(p), running: p.kind === 'log' ? this.scheduler.isRunning(p.id) : p.running }))
   }
 
   private nextRunOf(p: PipelineSummary): string | null {
@@ -391,6 +391,8 @@ export class PipelineService extends EventEmitter {
   private async runTick(id: string): Promise<void> {
     const pipeline = await this.repo.definition(id).catch(() => undefined)
     if (pipeline && this.logSources.blockedReason(pipeline.source.connection)) return
+    // Lets the Pipelines list show "polling" while the tick is in flight.
+    this.emit('pipelines-changed')
     try {
       const result: TickResult = await this.poller.tick(id, new Date())
       if (result.created.length > 0 || result.regressions.length > 0) this.emit('new-signatures', { pipelineId: id, ...result })

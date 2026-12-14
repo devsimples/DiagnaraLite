@@ -28,6 +28,10 @@ export interface PipelineSummary {
   lastTick: TickSummary | null
   /** Set by the scheduler for active pipelines. */
   nextRunAt: string | null
+  /** A poll (log) or a review (review) of this pipeline is in progress right now. */
+  running: boolean
+  /** Investigations and review sessions of this pipeline that are queued, running or waiting for the engineer. */
+  openRuns: number
   updatedAt: string
 }
 

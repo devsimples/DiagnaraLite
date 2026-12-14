@@ -6,6 +6,7 @@ import type { PrecheckSnapshot } from '@shared/reviews'
 import type { LiteDatabase } from '../src/main/db/client'
 import { PipelineService } from '../src/main/pipelines/service'
 import { MemorySecretStore } from '../src/main/sources/datadog/oauth'
+import { ReviewRepository } from '../src/main/reviews/repo'
 import { freshTestDatabase } from './helpers/test-db'
 
 const dir = mkdtempSync(join(tmpdir(), 'lite-svc-reviews-'))
@@ -100,5 +101,18 @@ describe('PipelineService with review pipelines', () => {
     const p = await service.create(review(`r-${++counter}`))
     expect(await service.reviewDryRun(p.id)).toEqual(snapshot)
     expect(await service.kindOf(p.id)).toBe('review')
+  })
+
+  it('lists a review pipeline as running while one of its reviews is open', async () => {
+    const p = await service.create(review(`r-${++counter}`))
+    expect((await service.list()).find((x) => x.id === p.id)?.running).toBe(false)
+
+    const reviews = new ReviewRepository(db.orm)
+    const now = new Date()
+    const id = await reviews.create({ pipelineId: p.id, trigger: 'manual', windowStart: now, windowEnd: now, createdAt: now })
+    expect((await service.list()).find((x) => x.id === p.id)?.running).toBe(true)
+
+    await reviews.update(id, { status: 'done', finishedAt: new Date() })
+    expect((await service.list()).find((x) => x.id === p.id)?.running).toBe(false)
   })
 })

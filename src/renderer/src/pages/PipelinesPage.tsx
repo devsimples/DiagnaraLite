@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pause, Play, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
-import type { PipelineStatus, PipelineSummary, PipelineValidation, TickSummary } from '@shared/pipelines'
+import type { PipelineSummary, PipelineValidation, TickSummary } from '@shared/pipelines'
 import type { ReviewSummary } from '@shared/reviews'
 import { relativeTime } from '../components/format'
 import { CodeEditor } from '../components/editor/CodeEditor'
 import { InlineRename } from '../components/InlineRename'
+import { pipelineActivity, type ActivityState } from '../components/pipeline-activity'
 import { problemMarkers } from '../components/editor/yaml-ranges'
 import { ProviderBadge, StateBadge } from '../components/LogSourcesSection'
 import { isLogSourceDown, type LogSourceView } from '@shared/log-sources'
@@ -34,11 +35,32 @@ limits:
   max_new_signatures_per_tick: 5
 `
 
-const STATUS_TONE: Record<PipelineStatus, string> = {
+const ACTIVITY_TONE: Record<ActivityState, string> = {
+  running: 'bg-accent-soft text-accent-700',
+  idle: 'bg-ok/12 text-[#0d7a4d]',
+  late: 'bg-warn/15 text-[#9a6a06]',
   draft: 'bg-surface-2 text-muted',
-  active: 'bg-ok/12 text-[#0d7a4d]',
   paused: 'bg-warn/15 text-[#9a6a06]',
   error: 'bg-crit/12 text-[#b3302e]'
+}
+
+const ACTIVITY_HINT: Record<ActivityState, string> = {
+  running: 'Working right now',
+  idle: 'Active, waiting for its next run',
+  late: 'Active, but it has not polled for more than two intervals. Check its log source in Settings.',
+  draft: 'Draft: not activated yet',
+  paused: 'Paused: it does not run until you start it',
+  error: 'Stopped by an error'
+}
+
+function ActivityBadge({ pipeline }: { pipeline: PipelineSummary }) {
+  const { state, label } = pipelineActivity(pipeline, new Date())
+  return (
+    <span title={ACTIVITY_HINT[state]} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${ACTIVITY_TONE[state]}`}>
+      {state === 'running' && <span className="size-1.5 animate-pulse rounded-full bg-accent-bright" />}
+      {label}
+    </span>
+  )
 }
 
 export function PipelinesPage({ ready, logSources, onOpenSources }: { ready: boolean; logSources: LogSourceView[]; onOpenSources: () => void }) {
@@ -88,7 +110,7 @@ export function PipelinesPage({ ready, logSources, onOpenSources }: { ready: boo
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-sm font-medium text-ink">{p.name}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONE[p.status]}`}>{p.status}</span>
+                <ActivityBadge pipeline={p} />
               </div>
               {p.connection && <SourceLine connection={p.connection} source={logSources.find((s) => s.name === p.connection)} />}
               {p.query && <div className="mt-1 truncate font-mono text-[11px] text-muted">{p.query}</div>}

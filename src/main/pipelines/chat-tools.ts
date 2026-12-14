@@ -83,7 +83,9 @@ export class PipelineChatTools {
         status: p.status,
         connection: p.connection,
         ...(p.kind === 'review' ? { schedule: p.schedule } : { query: p.query, lastTick: p.lastTick }),
-        nextRunAt: p.nextRunAt
+        nextRunAt: p.nextRunAt,
+        running: p.running,
+        openRuns: p.openRuns
       }))
     )
   }
