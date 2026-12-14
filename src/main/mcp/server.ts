@@ -288,7 +288,7 @@ export class LiteMcpServer {
     )
     server.registerTool(
       'pipeline_list',
-      { title: 'List pipelines', description: 'Pipelines with kind, status, log source, query or schedule, last tick and next run.' },
+      { title: 'List pipelines', description: 'Pipelines with kind, status, log source, query or schedule, last tick and next run. `active` only means switched on: `running` is true while a poll or review is in progress, and `openRuns` counts its investigations still open.' },
       () => run(() => handlers.list(runId))
     )
     server.registerTool(

@@ -1,7 +1,9 @@
-import { desc, eq } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, notInArray } from 'drizzle-orm'
 import type { PipelineStatus, PipelineSummary, TickSummary } from '@shared/pipelines'
+import { FINAL_STATUSES } from '@shared/runs'
 import type { Orm } from '../db/client'
-import { pipelines, ticks } from '../db/schema'
+import { pipelines, reviews, runs, ticks } from '../db/schema'
+import { OPEN_REVIEW_STATUSES } from '../reviews/repo'
 import type { ReviewPipeline } from '../reviews/schema'
 import { parseAnyPipelineYaml, parsePipelineYaml, type Pipeline } from './schema'
 
@@ -158,6 +160,17 @@ export class PipelineRepository {
     const log = parsed.ok && parsed.kind === 'log' ? parsed.pipeline : undefined
     const review = parsed.ok && parsed.kind === 'review' ? parsed.review : undefined
     const [last] = await this.ticks(row.id, 1)
+    const [open] = await this.orm
+      .select({ n: count() })
+      .from(runs)
+      .where(and(eq(runs.pipelineId, row.id), notInArray(runs.status, [...FINAL_STATUSES])))
+    const [openReview] = review
+      ? await this.orm
+          .select({ n: count() })
+          .from(reviews)
+          .where(and(eq(reviews.pipelineId, row.id), inArray(reviews.status, OPEN_REVIEW_STATUSES)))
+      : []
+    const reviewing = (openReview?.n ?? 0) > 0
     return {
       id: row.id,
       kind: review ? 'review' : 'log',
@@ -171,6 +184,8 @@ export class PipelineRepository {
       schedule: review?.schedule ?? null,
       lastTick: last ?? null,
       nextRunAt: null,
+      running: reviewing,
+      openRuns: open?.n ?? 0,
       updatedAt: row.updatedAt.toISOString()
     }
   }

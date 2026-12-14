@@ -6,6 +6,7 @@ import type { LogSourceEntry } from '@shared/log-sources'
 import type { LiteDatabase } from '../src/main/db/client'
 import { PipelineService } from '../src/main/pipelines/service'
 import { MemorySecretStore } from '../src/main/sources/datadog/oauth'
+import { RunRepository } from '../src/main/runs/repo'
 import type { PollResult } from '../src/main/sources/datadog/poll-script'
 import { SourceError } from '../src/main/sources/errors'
 import type { SourceAdapter } from '../src/main/sources/registry'
@@ -108,5 +109,27 @@ describe('PipelineService with log sources', () => {
   it('lists log sources with the pipelines that use them', async () => {
     const views = await service.logSourceViews()
     expect(views.find((v) => v.name === 'datadog-prod')?.pipelines).toEqual(expect.arrayContaining(['rest-a', 'refused-a']))
+  })
+
+  it('lists a log pipeline as running only while its poll is in flight', async () => {
+    const p = await service.create(yaml('running-a', 'datadog-prod'))
+    let release: (r: PollResult) => void = () => {}
+    nextPoll = () => new Promise<PollResult>((resolve) => (release = resolve))
+    await service.activate(p.id)
+    await vi.waitFor(() => expect(polls).toBe(1))
+    expect((await service.list()).find((x) => x.id === p.id)?.running).toBe(true)
+
+    release({ events: [], truncated: false, warnings: [] })
+    await vi.waitFor(async () => expect((await service.list()).find((x) => x.id === p.id)?.running).toBe(false))
+  })
+
+  it('counts the investigations of a pipeline that are still open', async () => {
+    const p = await service.create(yaml('open-runs-a', 'datadog-prod'))
+    const runs = new RunRepository(db.orm)
+    const run = (status: 'queued' | 'running' | 'waiting_human' | 'completed' | 'failed') =>
+      runs.create({ id: crypto.randomUUID(), name: `run ${status}`, kind: 'investigation', cwd: dir, status, pipelineId: p.id })
+    for (const status of ['queued', 'running', 'waiting_human', 'completed', 'failed'] as const) await run(status)
+
+    expect((await service.list()).find((x) => x.id === p.id)?.openRuns).toBe(3)
   })
 })
