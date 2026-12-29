@@ -5,7 +5,7 @@
 
 ## Context
 
-Diagnara Lite started as a private prototype used against a real company's services, so the working copy has company-specific context next to the generic code.
+Diagnara Lite started as a private tool, used in production on a real company's services, so the working copy has company-specific context next to the generic code.
 It is now published as open source under the Apache License 2.0.
 
 ## Decision

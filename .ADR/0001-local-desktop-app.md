@@ -32,7 +32,7 @@ It stores pipelines, error signatures, runs, every session event and help reques
 - **Local web app with a Node server.** Native notifications, the menu bar and power control would need extra pieces, and a browser tab would have to stay open.
 - **Tauri.** The core is Node (MCP SDK, child processes); with Tauri it would become a sidecar.
 - **IDE extension.** Lite has to run with the IDE closed and should not depend on one IDE.
-- **A separate daemon or `utilityProcess` from day one.** Isolates failures, but adds an RPC protocol the POC does not need.
+- **A separate daemon or `utilityProcess` from day one.** Isolates failures, but adds an RPC protocol Lite does not need.
 - **Prebuilt releases on GitHub.** Unsigned downloads trip Gatekeeper and SmartScreen, and notarization needs a paid developer account. Building locally is one command.
 - **SQLite or PGlite.** No Docker needed, but `jsonb` and time-series queries help the board. PGlite stays the way out if Docker becomes an installation hurdle.
 

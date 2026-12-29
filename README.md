@@ -18,6 +18,8 @@
 You ship a deploy, and then someone has to watch the logs, figure out which errors are new, dig into the code and write the ticket.
 Diagnara Lite does that watching for you. It runs on your machine, uses the Claude Code you already have, and only wakes the model up when something new happens.
 
+Diagnara Lite is used in production, on real services and real incidents.
+
 - **Polling costs no tokens.** A procedural job reads your logs from Datadog or New Relic through their APIs. No model is involved until there is a new error.
 - **Each error is investigated once.** Every error becomes a fingerprint, so an error that fires 10,000 times is still one card. Errors that existed before the deploy go into a baseline and stay quiet.
 - **Investigations are real Claude Code sessions.** Each one is named `<pipeline> · <date time>` and can be opened and continued in the built-in chat. A stuck investigation asks you for help, and you unblock it by answering.
