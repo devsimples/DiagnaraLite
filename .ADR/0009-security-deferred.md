@@ -5,12 +5,12 @@
 
 ## Context
 
-The proof of concept has to prove the continuous investigation flow first.
+The first release focused on the continuous investigation flow.
 This ADR records what was left out, so it is not forgotten.
 
 ## Decision
 
-Not in the POC:
+Not in the first release:
 
 - Redacting PII and secrets from logs before they reach the model.
 - Guaranteed read-only database access. Today it depends on how each database MCP server is configured.

@@ -120,7 +120,7 @@ export const humanRequests = pgTable('human_requests', {
   answeredAt: timestamp('answered_at', { withTimezone: true })
 })
 
-/** Local stand-in for Jira while the prototype must not create real tickets (ADR 0008). */
+/** Local stand-in for Jira until pipelines file tickets in a real tracker (ADR 0008). */
 export const sandboxIssues = pgTable(
   'sandbox_issues',
   {
